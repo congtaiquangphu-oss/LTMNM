@@ -12,9 +12,6 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class ReviewFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
@@ -28,15 +25,5 @@ class ReviewFactory extends Factory
             ]),
             'is_visible' => true,
         ];
-    }
-
-    /**
-     * Đánh giá bị admin ẩn.
-     */
-    public function hidden(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'is_visible' => false,
-        ]);
     }
 }

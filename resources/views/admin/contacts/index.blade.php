@@ -14,7 +14,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-status" class="visually-hidden">Trạng thái</label>
-            <select id="filter-status" name="status" class="form-select" data-auto-submit>
+            <select id="filter-status" name="status" class="form-select" onchange="this.form.submit()">
                 <option value="">Tất cả</option>
                 <option value="unread" @selected(($filters['status'] ?? '') === 'unread')>Chưa đọc</option>
                 <option value="read" @selected(($filters['status'] ?? '') === 'read')>Đã đọc</option>

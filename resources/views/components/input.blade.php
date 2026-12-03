@@ -1,27 +1,25 @@
 {{--
     <x-input> ô nhập có nhãn, tự giữ giá trị cũ khi form lỗi (old) và hiện lỗi ngay dưới ô (@error) · [TV1]
     VD: <x-input name="email" type="email" label="Email" required />
-        <x-input name="password" type="password" label="Mật khẩu" bag="updatePassword" />
+        <x-input name="password" type="password" label="Mật khẩu" />
         <x-input name="note" type="textarea" label="Ghi chú" rows="3" />
     Thuộc tính khác (required, placeholder, autocomplete...) được chuyển thẳng vào thẻ input.
-    bag: tên "túi lỗi" khi 1 trang có nhiều form; error: ép hiện 1 câu lỗi (dùng ở trang mẫu giao diện).
 --}}
 @props([
     'name',
     'label' => null,
     'type' => 'text',
     'value' => null,
-    'bag' => 'default',
     'help' => null,
-    'error' => null,
 ])
 
 @php
     // Tên dạng mảng "variants[0][size]" có khóa lỗi và khóa old() dạng chấm "variants.0.size"
     $dotName = trim(str_replace(['[]', '[', ']'], ['', '.', ''], $name), '.');
     $id = $attributes->get('id') ?? 'field-'.str_replace('.', '-', $dotName);
-    $message = $error ?? $errors->getBag($bag)->first($dotName);
-    $hasError = filled($message);
+    // Câu lỗi đầu tiên của ô này, chuỗi rỗng nếu ô không có lỗi
+    $message = $errors->first($dotName);
+    $hasError = $message !== '';
     // Không bao giờ đổ lại mật khẩu vào ô input khi trang tải lại
     $currentValue = $type === 'password' ? null : old($dotName, $value);
     $describedBy = $hasError ? "{$id}-error" : ($help ? "{$id}-help" : null);
@@ -52,7 +50,8 @@
     @elseif ($type === 'password')
         <div class="field__password">
             <input type="password" {{ $inputAttributes }}>
-            <button type="button" class="field__eye" data-toggle-password="{{ $id }}" aria-label="Hiện mật khẩu" aria-pressed="false">
+            {{-- Bấm con mắt: đổi type giữa password (ẩn) và text (hiện) để khách xem lại mật khẩu vừa gõ --}}
+            <button type="button" class="field__eye" onclick="let input = document.getElementById('{{ $id }}'); input.type = input.type === 'password' ? 'text' : 'password';" aria-label="Hiện hoặc ẩn mật khẩu">
                 <i class="bi bi-eye" aria-hidden="true"></i>
             </button>
         </div>

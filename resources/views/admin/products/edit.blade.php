@@ -1,4 +1,4 @@
-{{-- Sửa sản phẩm · [TV4] --}}
+{{-- Sửa sản phẩm: form thông tin và ảnh, bên dưới là khung biến thể · [TV4] --}}
 @extends('layouts.admin')
 
 @section('title', "Sửa {$product->name}")
@@ -9,10 +9,10 @@
         'action' => route('admin.products.destroy', $product),
         'confirm' => "Xóa “{$product->name}” cùng toàn bộ ảnh và biến thể? Đơn hàng cũ vẫn giữ thông tin sản phẩm.",
         'label' => "Xóa {$product->name}",
-        'title' => 'Xóa sản phẩm',
     ])
 @endsection
 
 @section('content')
     @include('admin.products._form')
+    @include('admin.products._variants')
 @endsection

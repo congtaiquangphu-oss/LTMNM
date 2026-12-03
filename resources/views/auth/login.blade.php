@@ -10,7 +10,7 @@
 
 @section('content')
     <section class="auth-split">
-        <div class="auth-split__media" data-reveal="image">
+        <div class="auth-split__media">
             <img src="{{ brand_image('images/auth/login.jpg', 'bloomie-login', 900, 1200) }}" alt="Người mẫu Bloomie trong trang phục tông hồng pastel" width="900" height="1200">
             <blockquote class="auth-split__quote">
                 <p>“{{ config('shop.slogan') }}”</p>
@@ -21,7 +21,7 @@
         <div class="auth-split__panel">
             <div class="auth-card">
                 <p class="eyebrow">Chào mừng trở lại</p>
-                <h1 class="auth-card__title" data-split="load">Đăng <em>nhập</em></h1>
+                <h1 class="auth-card__title">Đăng <em>nhập</em></h1>
                 <p class="auth-card__lead">Theo dõi đơn hàng, lưu món đồ yêu thích và nhận ưu đãi dành riêng cho thành viên.</p>
 
                 <form method="POST" action="{{ route('login.store') }}" class="auth-form" novalidate>
@@ -39,15 +39,6 @@
                 </form>
 
                 <p class="auth-card__switch">Chưa có tài khoản? <a href="{{ route('register') }}" class="link-underline">Đăng ký ngay</a></p>
-
-                @if (app()->isLocal())
-                    <div class="auth-demo">
-                        <p class="eyebrow">Tài khoản demo · chỉ hiện khi APP_ENV=local</p>
-                        <p>Khách: <code>khach@bloomie.test</code></p>
-                        <p>Quản trị: <code>admin@bloomie.test</code></p>
-                        <p>Mật khẩu: <code>12345678</code></p>
-                    </div>
-                @endif
             </div>
         </div>
     </section>

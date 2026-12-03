@@ -1,14 +1,11 @@
 {{--
-    Nội dung giỏ hàng, dùng chung cho 3 nơi · [TV3]
-      $view = 'drawer'    giỏ trượt từ phải: sửa số lượng, xóa, tổng tiền, nút thanh toán
-      $view = 'page'      trang /gio-hang: thêm ô mã giảm giá
+    Nội dung giỏ hàng, dùng chung cho 2 nơi · [TV3]
+      $view = 'page'      trang /gio-hang: sửa số lượng, xóa, áp mã giảm giá, nút "Thanh toán"
       $view = 'checkout'  cột tóm tắt ở trang thanh toán: không sửa số lượng, có ô mã giảm giá và nút "Đặt hàng"
-    $cart lấy từ CartService::summary(). Các API của CartController render lại đúng file này để cart.js thay HTML,
-    nên định dạng tiền, ảnh, nút bấm chỉ viết một lần ở đây.
+    $cart lấy từ CartService::summary(). Mỗi nút là một form thường gửi lên CartController rồi quay lại trang này.
 --}}
 @php
-    $isEditable = $view !== 'checkout';
-    $addedVariantId ??= null;
+    $isEditable = $view === 'page';
 @endphp
 
 <div class="cart cart--{{ $view }}">
@@ -22,7 +19,7 @@
         </x-empty-state>
     @else
         <div class="cart__main">
-            @if ($view !== 'checkout')
+            @if ($isEditable)
                 <div class="free-ship {{ $cart['free_shipping_remaining'] === 0 ? 'is-unlocked' : '' }}">
                     <p class="free-ship__text">
                         @if ($cart['free_shipping_remaining'] > 0)
@@ -33,9 +30,9 @@
                             Đơn của bạn được <strong>miễn phí giao hàng</strong>
                         @endif
                     </p>
-                    {{-- Thanh tiến trình co giãn bằng transform: scaleX (không đổi width) để chuyển động mượt --}}
+                    {{-- Thanh tiến trình: --progress từ 0 đến 1, CSS vẽ phần đã tô bằng transform: scaleX --}}
                     <span class="free-ship__bar" aria-hidden="true">
-                        <span class="free-ship__fill" style="--progress: {{ round($cart['free_shipping_progress'], 3) }}" data-free-ship-progress></span>
+                        <span class="free-ship__fill" style="--progress: {{ round($cart['free_shipping_progress'], 3) }}"></span>
                     </span>
                 </div>
             @endif
@@ -48,18 +45,23 @@
                         $productUrl = route('products.show', $product);
                     @endphp
 
-                    <li class="cart-line {{ $variant->id === $addedVariantId ? 'is-new' : '' }}" data-cart-line="{{ $variant->id }}">
+                    <li class="cart-line">
                         <a href="{{ $productUrl }}" class="cart-line__media" tabindex="-1" aria-hidden="true">
-                            <img src="{{ $product->thumbnail_url }}" alt="" width="96" height="128" loading="lazy">
+                            <img src="{{ $product->thumbnailUrl() }}" alt="" width="96" height="128" loading="lazy">
                         </a>
 
                         <div class="cart-line__body">
                             <div class="cart-line__top">
                                 <h3 class="cart-line__name"><a href="{{ $productUrl }}">{{ $product->name }}</a></h3>
                                 @if ($isEditable)
-                                    <button type="button" class="cart-line__remove" data-cart-remove aria-label="Xóa {{ $product->name }}, {{ $variant->label }} khỏi giỏ">
-                                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                                    </button>
+                                    {{-- Form DELETE: trình duyệt chỉ gửi được GET, POST nên @method('DELETE') thêm ô ẩn _method --}}
+                                    <form method="POST" action="{{ route('cart.destroy', $variant->id) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="cart-line__remove" aria-label="Xóa {{ $product->name }}, {{ $variant->label() }} khỏi giỏ">
+                                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
                                 @endif
                             </div>
 
@@ -71,15 +73,13 @@
 
                             <div class="cart-line__bottom">
                                 @if ($isEditable)
-                                    <div class="qty-stepper qty-stepper--sm">
-                                        <button type="button" data-cart-step="-1" aria-label="Giảm số lượng {{ $product->name }}" @disabled($line['quantity'] <= 1)>
-                                            <i class="bi bi-dash" aria-hidden="true"></i>
-                                        </button>
-                                        <input type="number" value="{{ $line['quantity'] }}" min="1" max="{{ $line['max_quantity'] }}" inputmode="numeric" aria-label="Số lượng {{ $product->name }}" data-cart-qty>
-                                        <button type="button" data-cart-step="1" aria-label="Tăng số lượng {{ $product->name }}" @disabled($line['quantity'] >= $line['max_quantity'])>
-                                            <i class="bi bi-plus" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
+                                    <form method="POST" action="{{ route('cart.update', $variant->id) }}" class="cart-line__qty-form">
+                                        @csrf
+                                        @method('PATCH')
+                                        <label for="quantity-{{ $variant->id }}" class="visually-hidden">Số lượng {{ $product->name }}</label>
+                                        <input type="number" id="quantity-{{ $variant->id }}" name="quantity" value="{{ $line['quantity'] }}" min="1" max="{{ $line['max_quantity'] }}" class="form-control">
+                                        <button type="submit" class="btn-bloom btn-bloom--outline btn-bloom--sm">Cập nhật</button>
+                                    </form>
                                 @else
                                     <span class="cart-line__qty">Số lượng: {{ $line['quantity'] }}</span>
                                 @endif
@@ -98,32 +98,37 @@
 
         <div class="cart__aside">
             <div class="cart-summary">
-                @if ($view !== 'drawer')
-                    <h2 class="cart-summary__title">{{ $view === 'checkout' ? 'Đơn hàng của bạn' : 'Tóm tắt đơn hàng' }}</h2>
+                <h2 class="cart-summary__title">{{ $view === 'checkout' ? 'Đơn hàng của bạn' : 'Tóm tắt đơn hàng' }}</h2>
 
-                    <div class="coupon-box">
-                        @if ($cart['coupon'])
-                            <div class="coupon-applied">
-                                <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
-                                <p class="coupon-applied__text">
-                                    <strong>{{ $cart['coupon']->code }}</strong>
-                                    <span>{{ $cart['coupon_label'] }}</span>
-                                </p>
-                                <button type="button" class="coupon-applied__remove" data-coupon-remove>Bỏ mã</button>
-                            </div>
-                        @else
-                            {{-- Form riêng, KHÔNG lồng trong form thanh toán (HTML không cho form lồng nhau); cart.js gửi bằng fetch --}}
-                            <form class="coupon-form" data-coupon-form novalidate>
-                                <label for="couponCode-{{ $view }}" class="form-label">Mã giảm giá</label>
-                                <div class="coupon-form__row">
-                                    <input type="text" id="couponCode-{{ $view }}" name="coupon_code" class="form-control" placeholder="VD: BLOOMIE10" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="couponError-{{ $view }}">
-                                    <button type="submit" class="btn-bloom btn-bloom--outline btn-bloom--sm">Áp dụng</button>
-                                </div>
-                                <p class="field__error" id="couponError-{{ $view }}" data-coupon-error hidden></p>
+                <div class="coupon-box">
+                    @if ($cart['coupon'])
+                        <div class="coupon-applied">
+                            <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+                            <p class="coupon-applied__text">
+                                <strong>{{ $cart['coupon']->code }}</strong>
+                                <span>{{ $cart['coupon_label'] }}</span>
+                            </p>
+                            <form method="POST" action="{{ route('coupon.remove') }}">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="coupon-applied__remove">Bỏ mã</button>
                             </form>
-                        @endif
-                    </div>
-                @endif
+                        </div>
+                    @else
+                        {{-- Form riêng, KHÔNG lồng trong form thanh toán (HTML không cho form lồng nhau) --}}
+                        <form method="POST" action="{{ route('coupon.apply') }}" class="coupon-form">
+                            @csrf
+                            <label for="couponCode" class="form-label">Mã giảm giá</label>
+                            <div class="coupon-form__row">
+                                <input type="text" id="couponCode" name="coupon_code" value="{{ old('coupon_code') }}" class="form-control" placeholder="VD: BLOOMIE10" maxlength="30" autocomplete="off">
+                                <button type="submit" class="btn-bloom btn-bloom--outline btn-bloom--sm">Áp dụng</button>
+                            </div>
+                            @error('coupon_code')
+                                <p class="field__error">{{ $message }}</p>
+                            @enderror
+                        </form>
+                    @endif
+                </div>
 
                 <dl class="cart-summary__rows">
                     <div class="cart-summary__row">
@@ -147,8 +152,9 @@
                 </dl>
 
                 @if ($view === 'checkout')
-                    {{-- form="checkoutForm": nút nằm ngoài thẻ <form> nhưng vẫn gửi form thanh toán --}}
-                    <button type="submit" form="checkoutForm" class="btn-bloom btn-bloom--block cart-summary__cta">Đặt hàng</button>
+                    {{-- form="checkoutForm": nút nằm ngoài thẻ <form> nhưng vẫn gửi form thanh toán.
+                         id="placeOrderButton": form thanh toán khóa nút này ngay khi gửi để khách không bấm 2 lần --}}
+                    <button type="submit" form="checkoutForm" id="placeOrderButton" class="btn-bloom btn-bloom--block cart-summary__cta">Đặt hàng</button>
                     <p class="cart-summary__note">
                         <i class="bi bi-shield-check" aria-hidden="true"></i>
                         Đổi trả trong 7 ngày nếu sản phẩm lỗi hoặc không vừa size.
@@ -158,9 +164,7 @@
                     @guest
                         <p class="cart-summary__note">Bạn sẽ đăng nhập ở bước thanh toán, giỏ hàng vẫn được giữ nguyên.</p>
                     @endguest
-                    <a href="{{ $view === 'drawer' ? route('cart.index') : route('products.index') }}" class="link-underline cart-summary__link">
-                        {{ $view === 'drawer' ? 'Xem giỏ hàng' : 'Tiếp tục mua sắm' }}
-                    </a>
+                    <a href="{{ route('products.index') }}" class="link-underline cart-summary__link">Tiếp tục mua sắm</a>
                 @endif
             </div>
         </div>

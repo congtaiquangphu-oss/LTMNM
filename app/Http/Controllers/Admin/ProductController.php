@@ -7,57 +7,71 @@ use App\Http\Requests\Admin\ProductRequest;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
-use App\Services\ProductAdminService;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\ProductVariant;
+use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Quản lý sản phẩm: danh sách có tìm kiếm, lọc, phân trang; thêm, sửa kèm ảnh và biến thể; ẩn/hiện; xóa. · [TV4]
- * Phần ghi dữ liệu nhiều bảng và file ảnh nằm trong ProductAdminService.
+ * Quản lý sản phẩm: danh sách có tìm kiếm, lọc, phân trang; thêm, sửa thông tin và ảnh; ẩn/hiện; xóa. · [TV4]
+ * Biến thể (size, màu, tồn kho) quản lý ở trang sửa, xem ProductVariantController.
  */
 class ProductController extends Controller
 {
-    private const TOGGLE_FIELDS = [
-        'is_active' => ['Đang bán', 'Đã ẩn'],
-        'is_featured' => ['Nổi bật', 'Bỏ nổi bật'],
-    ];
-
-    public function __construct(private readonly ProductAdminService $products) {}
-
     public function index(Request $request): View
     {
-        // valid(): chỉ giữ tham số hợp lệ, giá trị lạ trên URL bị bỏ qua thay vì báo lỗi
-        $filters = Validator::make($request->query(), [
-            'q' => ['nullable', 'string', 'max:100'],
-            'category' => ['nullable', 'integer'],
-            'status' => ['nullable', Rule::in(['active', 'hidden', 'featured'])],
-            'stock' => ['nullable', Rule::in(['low'])],
-        ])->valid();
+        // Đọc bộ lọc trên URL. Giá trị lạ (VD ?status=abc) bị bỏ qua; $filters chỉ giữ bộ lọc hợp lệ để view chọn sẵn
+        $filters = [];
+        // with('variants'): nạp sẵn biến thể để tính tổng tồn kho và số biến thể sắp hết của từng dòng
+        $query = Product::with(['category.parent', 'variants']);
 
-        $category = isset($filters['category']) ? Category::query()->find($filters['category']) : null;
+        $keyword = $request->query('q');
 
-        $products = Product::query()
-            ->with('category.parent')
-            // 2 truy vấn con thay cho việc nạp toàn bộ biến thể: tổng tồn kho và số biến thể sắp hết
-            ->withSum('variants as total_stock', 'stock')
-            ->withCount(['variants as low_stock_count' => fn (Builder $variant) => $variant->lowStock()])
-            ->when($filters['q'] ?? null, fn (Builder $query, string $keyword) => $this->search($query, $keyword))
-            ->when($category, fn (Builder $query, Category $category) => $query->inCategory($category))
-            ->when(($filters['status'] ?? null) === 'active', fn (Builder $query) => $query->where('is_active', true))
-            ->when(($filters['status'] ?? null) === 'hidden', fn (Builder $query) => $query->where('is_active', false))
-            ->when(($filters['status'] ?? null) === 'featured', fn (Builder $query) => $query->where('is_featured', true))
-            ->when(isset($filters['stock']), fn (Builder $query) => $query->whereHas('variants', fn (Builder $variant) => $variant->lowStock()))
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        if (is_string($keyword)) {
+            $filters['q'] = $keyword;
+            // Tìm theo tên sản phẩm HOẶC mã SKU của biến thể: câu SELECT con lấy id các sản phẩm có SKU khớp
+            $query->whereRaw(
+                '(name LIKE ? OR id IN (SELECT product_id FROM product_variants WHERE sku LIKE ?))',
+                ['%'.$keyword.'%', '%'.$keyword.'%']
+            );
+        }
+
+        $categoryId = $request->query('category');
+
+        if (is_string($categoryId)) {
+            $category = Category::find($categoryId);
+
+            if ($category !== null) {
+                $filters['category'] = $category->id;
+                // Chọn danh mục gốc thì lấy cả sản phẩm của các danh mục con
+                $query->whereIn('category_id', $category->selfAndChildrenIds());
+            }
+        }
+
+        $status = $request->query('status');
+
+        if ($status === 'active') {
+            $filters['status'] = $status;
+            $query->where('is_active', true);
+        } elseif ($status === 'hidden') {
+            $filters['status'] = $status;
+            $query->where('is_active', false);
+        } elseif ($status === 'featured') {
+            $filters['status'] = $status;
+            $query->where('is_featured', true);
+        }
+
+        if ($request->query('stock') === 'low') {
+            $filters['stock'] = 'low';
+            // Sản phẩm có ít nhất 1 biến thể tồn kho dưới ngưỡng: lấy danh sách product_id rồi whereIn
+            $lowStockProductIds = ProductVariant::where('stock', '<', ProductVariant::LOW_STOCK_THRESHOLD)->pluck('product_id');
+            $query->whereIn('id', $lowStockProductIds);
+        }
 
         return view('admin.products.index', [
-            'products' => $products,
-            'categories' => Category::roots()->ordered()->with('children')->get(),
+            'products' => $query->orderByDesc('id')->paginate(15)->withQueryString(),
+            'categories' => Category::menu(),
             'filters' => $filters,
         ]);
     }
@@ -66,45 +80,70 @@ class ProductController extends Controller
     {
         return view('admin.products.create', [
             'product' => new Product(['is_active' => true]),
-            'categories' => Category::roots()->ordered()->with('children')->get(),
+            'categories' => Category::menu(),
         ]);
     }
 
     public function store(ProductRequest $request): RedirectResponse
     {
-        $product = $this->products->create($request->productData(), $request->variantRows(), $request->newImages());
+        try {
+            $uploadedPaths = $this->uploadImages($request);
+        } catch (Exception $e) {
+            return back()->withInput()->withErrors([
+                'images' => 'Không thể tải ảnh lên. Bạn thử lại sau nhé. ('.$e->getMessage().')',
+            ]);
+        }
 
-        return redirect()->route('admin.products.edit', $product)
-            ->with('success', "Đã thêm sản phẩm “{$product->name}”.");
+        $product = Product::create($this->productData($request, null));
+        $this->attachUploadedImages($product, $uploadedPaths);
+
+        return redirect()->to(route('admin.products.edit', $product).'#variants')
+            ->with('success', "Đã thêm sản phẩm “{$product->name}”. Bạn thêm biến thể (size, màu, tồn kho) ở khung bên dưới để khách mua được nhé.");
     }
 
     public function edit(Product $product): View
     {
-        $product->load(['images', 'variants' => fn ($query) => $query->orderBySize()->orderBy('color')]);
+        // Biến thể đã được sắp theo size ngay trong quan hệ Product::variants()
+        $product->load(['images', 'variants']);
 
         return view('admin.products.edit', [
             'product' => $product,
-            'categories' => Category::roots()->ordered()->with('children')->get(),
+            'categories' => Category::menu(),
         ]);
     }
 
     public function update(ProductRequest $request, Product $product): RedirectResponse
     {
-        $this->products->update(
-            $product,
-            $request->productData(),
-            $request->variantRows(),
-            $request->newImages(),
-            $request->imageOrder(),
-        );
+        try {
+            $uploadedPaths = $this->uploadImages($request);
+        } catch (Exception $e) {
+            return back()->withInput()->withErrors([
+                'images' => 'Không thể tải ảnh lên. Bạn thử lại sau nhé. ('.$e->getMessage().')',
+            ]);
+        }
+
+        $product->update($this->productData($request, $product->id));
+        $this->attachUploadedImages($product, $uploadedPaths);
 
         return redirect()->route('admin.products.edit', $product)
             ->with('success', "Đã lưu sản phẩm “{$product->name}”.");
     }
 
+    /**
+     * Xóa sản phẩm và các file ảnh admin đã tải lên.
+     * Khóa ngoại tự xử lý phần còn lại: ảnh, biến thể, đánh giá, yêu thích bị xóa theo (CASCADE);
+     * dòng hàng của đơn cũ chỉ mất liên kết biến thể (SET NULL) nhưng vẫn đủ tên, giá nhờ dữ liệu chụp lại lúc đặt.
+     */
     public function destroy(Product $product): RedirectResponse
     {
-        $this->products->delete($product);
+        $imagePaths = $product->images()->pluck('path');
+
+        $product->delete();
+
+        // Chỉ xóa file SAU KHI xóa dữ liệu thành công
+        foreach ($imagePaths as $path) {
+            delete_uploaded_image($path);
+        }
 
         return redirect()->route('admin.products.index')
             ->with('success', "Đã xóa sản phẩm “{$product->name}” và các ảnh của sản phẩm.");
@@ -115,32 +154,124 @@ class ProductController extends Controller
      */
     public function toggle(Request $request, Product $product): RedirectResponse
     {
-        $field = $request->validate([
-            'field' => ['required', Rule::in(array_keys(self::TOGGLE_FIELDS))],
-        ])['field'];
+        $request->validate([
+            'field' => 'required|in:is_active,is_featured',
+        ]);
 
-        $isOn = $this->products->toggle($product, $field);
-        [$onLabel, $offLabel] = self::TOGGLE_FIELDS[$field];
+        if ($request->input('field') === 'is_active') {
+            $product->is_active = ! $product->is_active;
+            $message = $product->is_active ? 'Đang bán' : 'Đã ẩn';
+        } else {
+            $product->is_featured = ! $product->is_featured;
+            $message = $product->is_featured ? 'Nổi bật' : 'Bỏ nổi bật';
+        }
 
-        return back()->with('success', "“{$product->name}”: ".($isOn ? $onLabel : $offLabel).'.');
+        $product->save();
+
+        return back()->with('success', "“{$product->name}”: {$message}.");
     }
 
     public function destroyImage(ProductImage $image): RedirectResponse
     {
-        $this->products->deleteImage($image);
+        $product = $image->product;
+
+        $image->delete();
+        delete_uploaded_image($image->path);
+
+        // Xóa đúng ảnh đại diện thì ảnh kế tiếp trở thành ảnh đại diện
+        $this->refreshThumbnail($product);
 
         return back()->with('success', 'Đã xóa ảnh.');
     }
 
     /**
-     * Tìm theo tên sản phẩm hoặc mã SKU của biến thể. % và _ trong từ khóa được escape (ký tự đại diện của LIKE).
+     * Các cột của bảng products lấy từ form. $productId là id sản phẩm đang sửa, null khi thêm mới.
      */
-    private function search(Builder $query, string $keyword): Builder
+    private function productData(ProductRequest $request, ?int $productId): array
     {
-        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword).'%';
+        return [
+            'category_id' => $request->input('category_id'),
+            'name' => $request->input('name'),
+            // Đường dẫn tự tạo từ tên, VD "Đầm lụa hai dây" thành "dam-lua-hai-day"
+            'slug' => unique_slug('products', $request->input('name'), $productId),
+            'description' => $request->input('description'),
+            'material' => $request->input('material'),
+            'price' => $request->input('price'),
+            'sale_price' => $request->input('sale_price'),
+            // Ô checkbox không được tích thì trình duyệt không gửi gì: boolean() trả về false
+            'is_active' => $request->boolean('is_active'),
+            'is_featured' => $request->boolean('is_featured'),
+        ];
+    }
 
-        return $query->where(fn (Builder $inner) => $inner
-            ->where('name', 'like', $pattern)
-            ->orWhereHas('variants', fn (Builder $variant) => $variant->where('sku', 'like', $pattern)));
+    /**
+     * Tải toàn bộ ảnh vừa chọn lên trước khi lưu CSDL. Nếu 1 ảnh bị lỗi giữa chừng thì xóa các ảnh đã tải
+     * của lượt đó rồi ném Exception để controller báo lỗi gọn trên form thay vì tạo sản phẩm thiếu ảnh.
+     *
+     * @return array<int, string>
+     */
+    private function uploadImages(ProductRequest $request): array
+    {
+        $files = $request->file('images', []);
+
+        if (count($files) === 0) {
+            return [];
+        }
+
+        $uploaded = [];
+
+        try {
+            foreach ($files as $file) {
+                $uploaded[] = upload_image($file, 'uploads/products');
+            }
+        } catch (Exception $e) {
+            foreach ($uploaded as $path) {
+                delete_uploaded_image($path);
+            }
+
+            throw $e;
+        }
+
+        return $uploaded;
+    }
+
+    /**
+     * Nối các đường dẫn ảnh vừa tải lên vào sau các ảnh đang có của sản phẩm và cập nhật thumbnail.
+     *
+     * @param  array<int, string>  $paths
+     */
+    private function attachUploadedImages(Product $product, array $paths): void
+    {
+        if (count($paths) === 0) {
+            return;
+        }
+
+        $position = $product->images()->count();
+
+        foreach ($paths as $path) {
+            $product->images()->create([
+                'path' => $path,
+                'sort_order' => $position,
+            ]);
+            $position++;
+        }
+
+        $this->refreshThumbnail($product);
+    }
+
+    /**
+     * products.thumbnail = đường dẫn ảnh đứng đầu, để trang danh sách đọc ảnh đại diện mà không cần JOIN bảng ảnh.
+     */
+    private function refreshThumbnail(Product $product): void
+    {
+        $firstImage = $product->images()->first();
+
+        if ($firstImage !== null) {
+            $product->thumbnail = $firstImage->path;
+        } else {
+            $product->thumbnail = null;
+        }
+
+        $product->save();
     }
 }

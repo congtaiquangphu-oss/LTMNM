@@ -2,19 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateOrderStatusRequest;
 use App\Models\Order;
 use App\Services\OrderService;
-use Illuminate\Database\Eloquent\Builder;
+use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -22,44 +17,59 @@ use Illuminate\View\View;
  */
 class OrderController extends Controller
 {
-    public function __construct(private readonly OrderService $orders) {}
+    public function __construct(private OrderService $orders) {}
 
     public function index(Request $request): View
     {
-        // valid(): giữ lại tham số hợp lệ, giá trị lạ (?from=abc) bị bỏ qua thay vì báo lỗi
-        $filters = Validator::make($request->query(), [
-            'status' => ['nullable', Rule::enum(OrderStatus::class)],
-            'payment' => ['nullable', Rule::enum(PaymentMethod::class)],
-            'code' => ['nullable', 'string', 'max:20'],
-            'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d'],
-        ])->valid();
+        // Đọc bộ lọc trên URL. Giá trị lạ (VD ?status=abc) bị bỏ qua; $filters chỉ giữ bộ lọc hợp lệ để view chọn sẵn
+        $filters = [];
+        // with('items'): nạp sẵn dòng hàng để đếm số sản phẩm của từng đơn mà không truy vấn thêm
+        $query = Order::with(['user', 'items']);
 
-        $orders = Order::query()
-            ->with('user')
-            ->withCount('items')
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
-            ->when($filters['payment'] ?? null, fn (Builder $query, string $payment) => $query->where('payment_method', $payment))
-            ->when($filters['code'] ?? null, fn (Builder $query, string $code) => $query->where('code', 'like', '%'.$this->escapeLike(Str::upper(trim($code))).'%'))
-            // So sánh khoảng (>= 00:00:00, <= 23:59:59) thay cho whereDate(): DATE(created_at) bọc cột trong hàm
-            // làm MySQL không dùng được index của created_at
-            ->when($filters['from'] ?? null, fn (Builder $query, string $from) => $query->where('created_at', '>=', Carbon::parse($from)->startOfDay()))
-            ->when($filters['to'] ?? null, fn (Builder $query, string $to) => $query->where('created_at', '<=', Carbon::parse($to)->endOfDay()))
-            ->latest()
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $status = $request->query('status');
 
-        // Số đơn từng trạng thái cho các tab: 1 truy vấn GROUP BY thay vì 5 truy vấn COUNT
-        $counts = Order::query()
-            ->toBase()
-            ->selectRaw('status, COUNT(*) AS orders_count')
+        if (is_string($status) && isset(Order::STATUSES[$status])) {
+            $filters['status'] = $status;
+            $query->where('status', $status);
+        }
+
+        $payment = $request->query('payment');
+
+        if (is_string($payment) && isset(Order::PAYMENT_METHODS[$payment])) {
+            $filters['payment'] = $payment;
+            $query->where('payment_method', $payment);
+        }
+
+        $code = $request->query('code');
+
+        if (is_string($code)) {
+            $filters['code'] = $code;
+            $query->where('code', 'like', '%'.$code.'%');
+        }
+
+        // Ô ngày gửi dạng 2026-10-16. So sánh với 00:00:00 của ngày bắt đầu và 23:59:59 của ngày kết thúc
+        $from = $request->query('from');
+
+        if (is_string($from) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $filters['from'] = $from;
+            $query->where('created_at', '>=', $from.' 00:00:00');
+        }
+
+        $to = $request->query('to');
+
+        if (is_string($to) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $filters['to'] = $to;
+            $query->where('created_at', '<=', $to.' 23:59:59');
+        }
+
+        // Số đơn từng trạng thái cho các tab: SELECT status, COUNT(*) AS total FROM orders GROUP BY status
+        $counts = DB::table('orders')
+            ->select('status', DB::raw('COUNT(*) AS total'))
             ->groupBy('status')
-            ->pluck('orders_count', 'status')
-            ->map(fn ($count): int => (int) $count);
+            ->pluck('total', 'status');
 
         return view('admin.orders.index', [
-            'orders' => $orders,
+            'orders' => $query->latest()->orderByDesc('id')->paginate(15)->withQueryString(),
             'counts' => $counts,
             'filters' => $filters,
         ]);
@@ -74,14 +84,23 @@ class OrderController extends Controller
 
     public function updateStatus(UpdateOrderStatusRequest $request, Order $order): RedirectResponse
     {
-        $order = $this->orders->changeStatus($order, $request->nextStatus(), $request->validated('cancelled_reason'));
+        try {
+            $order = $this->orders->changeStatus($order, $request->input('status'), $request->input('cancelled_reason'));
+        } catch (Exception $e) {
+            // Chuyển sai luồng (VD từ "Hoàn thành" quay về "Chờ xác nhận"): báo lỗi, trạng thái đơn giữ nguyên
+            return back()->withErrors(['status' => $e->getMessage()]);
+        }
 
-        return back()->with('success', "Đơn {$order->code} đã chuyển sang “{$order->status->label()}”.");
+        return back()->with('success', "Đơn {$order->code} đã chuyển sang “{$order->statusLabel()}”.");
     }
 
     public function markPaid(Order $order): RedirectResponse
     {
-        $this->orders->markPaid($order);
+        try {
+            $this->orders->markPaid($order);
+        } catch (Exception $e) {
+            return back()->withErrors(['is_paid' => $e->getMessage()]);
+        }
 
         return back()->with('success', "Đã xác nhận đơn {$order->code} đã thanh toán.");
     }
@@ -94,10 +113,5 @@ class OrderController extends Controller
         $order->load(['items', 'user', 'coupon']);
 
         return view('admin.orders.print', ['order' => $order]);
-    }
-
-    private function escapeLike(string $value): string
-    {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
     }
 }

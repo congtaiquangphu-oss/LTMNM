@@ -14,7 +14,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-status" class="visually-hidden">Trạng thái tài khoản</label>
-            <select id="filter-status" name="status" class="form-select" data-auto-submit>
+            <select id="filter-status" name="status" class="form-select" onchange="this.form.submit()">
                 <option value="">Mọi trạng thái</option>
                 <option value="active" @selected(($filters['status'] ?? '') === 'active')>Đang hoạt động</option>
                 <option value="locked" @selected(($filters['status'] ?? '') === 'locked')>Đã khóa</option>
@@ -48,8 +48,8 @@
                                 <small class="admin-muted d-block">{{ $user->email }}</small>
                             </td>
                             <td>{{ $user->phone ?? 'Chưa có' }}</td>
-                            <td class="text-center">{{ $user->orders_count }}</td>
-                            <td class="text-end">{{ format_vnd($user->total_spent ?? 0) }}</td>
+                            <td class="text-center">{{ $orderCounts[$user->id] ?? 0 }}</td>
+                            <td class="text-end">{{ format_vnd($totalSpent[$user->id] ?? 0) }}</td>
                             <td>{{ $user->created_at->format('d/m/Y') }}</td>
                             <td>
                                 <span @class(['admin-badge', 'admin-badge--success' => $user->is_active, 'admin-badge--danger' => ! $user->is_active])>

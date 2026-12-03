@@ -1,6 +1,7 @@
 {{--
     Trang giỏ hàng /gio-hang · [TV3]
-    Nội dung là client.cart._content (view 'page'); sửa số lượng, xóa, áp mã đều qua cart.js mà không tải lại trang.
+    Nội dung là client.cart._content (view 'page'); sửa số lượng, xóa, áp mã đều là form thường,
+    xử lý xong quay lại trang này kèm thông báo.
 --}}
 @extends('layouts.app')
 
@@ -18,11 +19,14 @@
         @include('client.checkout._steps', ['current' => 1])
 
         <header class="page-header">
-            <h1 class="page-title" data-split="load">Giỏ <em>hàng</em></h1>
+            <h1 class="page-title">Giỏ <em>hàng</em></h1>
         </header>
 
-        <div data-cart-content data-cart-view="page">
-            @include('client.cart._content', ['cart' => $cart, 'view' => 'page'])
-        </div>
+        {{-- Lỗi khi đổi số lượng (VD vượt tồn kho) quay về trang này dưới khóa quantity --}}
+        @error('quantity')
+            <x-alert type="error" class="mb-3">{{ $message }}</x-alert>
+        @enderror
+
+        @include('client.cart._content', ['cart' => $cart, 'view' => 'page'])
     </section>
 @endsection

@@ -30,7 +30,7 @@ class EnsureUserIsActive
 
         $message = __('auth.inactive');
 
-        // Request AJAX (fetch) cần JSON để JS hiện toast, không thể đi theo lệnh chuyển trang
+        // Request gửi bằng fetch (cart.js) cần JSON để hiện câu thông báo, không thể đi theo lệnh chuyển trang
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], Response::HTTP_UNAUTHORIZED);
         }

@@ -37,12 +37,13 @@
 | `config/shop.php` | File mới, gom mọi `env('SHOP_*')` | `env()` chỉ hoạt động trong thư mục `config/` khi đã `config:cache` |
 | `composer.json` | `"autoload": {"files": ["app/helpers.php"]}` | `format_vnd()` gọi được ở mọi nơi, kể cả Blade |
 
-## 4. Cây thư mục dự kiến (phần tự viết)
+## 4. Cây thư mục (phần tự viết, cập nhật sau Giai đoạn 8)
+
+Cây dưới là cấu trúc hiện tại. Bản dự kiến lúc khởi động còn thư mục `app/Enums`, nhiều service và 6 file JS hiệu ứng; các phần này đã bỏ ở Giai đoạn 8, xem [`docs/12`](12-giai-doan-8-don-gian-hoa.md).
 
 ```
 WebsiteThoiTrang/
 ├── app/
-│   ├── Enums/OrderStatus.php                  [TV1]
 │   ├── Http/
 │   │   ├── Controllers/
 │   │   │   ├── Auth/   LoginController, RegisterController            [TV1]
@@ -52,40 +53,52 @@ WebsiteThoiTrang/
 │   │   │   │           WishlistController, ReviewController             [TV3]
 │   │   │   │           AccountController                                [TV1]
 │   │   │   └── Admin/  DashboardController, CategoryController, ProductController,
-│   │   │               OrderController, UserController, CouponController,
-│   │   │               ReviewController, ContactController              [TV4]
+│   │   │               ProductVariantController, OrderController, UserController,
+│   │   │               CouponController, ReviewController, ContactController,
+│   │   │               BackupController                                 [TV4]
 │   │   ├── Middleware/ EnsureUserIsAdmin, EnsureUserIsActive            [TV1]
-│   │   └── Requests/   LoginRequest, RegisterRequest, UpdateProfileRequest,
-│   │                   CheckoutRequest, StoreReviewRequest, ContactRequest,
-│   │                   StoreCategoryRequest, StoreProductRequest, StoreCouponRequest...
+│   │   └── Requests/   Auth/   LoginRequest, RegisterRequest            [TV1]
+│   │                   Client/ UpdateProfileRequest, UpdatePasswordRequest [TV1]
+│   │                           ContactRequest                           [TV2]
+│   │                           AddToCartRequest, UpdateCartItemRequest, ApplyCouponRequest,
+│   │                           CheckoutRequest, CancelOrderRequest, ReviewRequest [TV3]
+│   │                   Admin/  CategoryRequest, ProductRequest, CouponRequest,
+│   │                           UpdateOrderStatusRequest                 [TV4]
 │   ├── Models/ User, Category, Product, ProductImage, ProductVariant,
 │   │           Coupon, Order, OrderItem, Review, Contact              [TV1]
-│   ├── Policies/OrderPolicy.php                                       [TV1]
-│   ├── Services/ CartService, CouponService, OrderService             [TV3]
+│   ├── Policies/ OrderPolicy, ReviewPolicy                            [TV1]
+│   ├── Providers/AppServiceProvider.php                               [TV1]
+│   ├── Services/ CartService, OrderService                            [TV3]
 │   └── helpers.php                                                    [TV1]
 ├── config/shop.php                                                    [TV1]
 ├── database/
-│   ├── factories/  UserFactory, ProductFactory, OrderFactory, ReviewFactory, ContactFactory
+│   ├── bloomie.sql   dữ liệu mẫu chính thức, Import bằng phpMyAdmin, Adminer, HeidiSQL [TV1]
+│   ├── factories/  10 factory, mỗi model một file
 │   ├── migrations/ (10 bảng nghiệp vụ, xem ERD)
-│   └── seeders/    DatabaseSeeder, UserSeeder, CategorySeeder, ProductSeeder,
-│                   CouponSeeder, OrderSeeder, ReviewSeeder, ContactSeeder
-├── docs/           tài liệu phục vụ báo cáo (ERD, use case, routes...)
-├── lang/vi/        validation.php, auth.php, pagination.php           [TV1]
+│   └── seeders/    DatabaseSeeder, UserSeeder, CategorySeeder, ProductSeeder, CouponSeeder,
+│                   OrderSeeder, ReviewSeeder, WishlistSeeder, ContactSeeder
+├── docs/           tài liệu phục vụ báo cáo (ERD, use case, routes, đọc hiểu code, vấn đáp)
+├── lang/vi/        validation.php, auth.php, pagination.php, passwords.php [TV1]
 ├── public/
 │   ├── css/  app.css [TV2] · admin.css [TV4]
-│   ├── js/   app.js [TV1] · motion.js, filters.js, product.js, search.js [TV2] · cart.js [TV3] · admin.js [TV4]
-│   └── images/seed/   ảnh sản phẩm mẫu
+│   ├── js/   search.js [TV2] · cart.js [TV3]
+│   ├── images/   placeholder.svg và ảnh trang trí nếu nhóm thêm
+│   └── uploads/  ảnh quản trị viên tải lên, tạo khi chạy, không lên Git [TV4]
 ├── resources/views/
-│   ├── layouts/     app.blade.php [TV1/TV2] · admin.blade.php [TV4]  (GĐ2: trang đăng nhập/đăng ký dùng luôn layouts.app)
-│   ├── partials/    header, mega-menu, mobile-menu, footer, announcement-bar, preloader, toasts, account-nav,
-│   │                vendor-styles, vendor-scripts, motion-boot (GĐ2) · cart-drawer (GĐ4) · search-overlay (GĐ3)
-│   ├── components/  alert, input, product-card, price, status-badge, empty-state
-│   ├── client/      home, products/, cart, checkout, account/, wishlist, pages/
-│   ├── admin/       dashboard, categories/, products/, orders/, users/, coupons/, reviews/, contacts/
+│   ├── layouts/     app.blade.php [TV1/TV2] · admin.blade.php [TV4]
+│   ├── partials/    header, mobile-menu, footer, announcement-bar, flash, account-nav,
+│   │                size-table, vendor-styles, vendor-scripts
+│   ├── components/  alert, breadcrumb, empty-state, input, price, product-card,
+│   │                rating-stars, status-badge
+│   ├── client/      home, products/, cart/, checkout/, account/, wishlist/, pages/, contact
+│   ├── admin/       dashboard, partials/, categories/, products/, orders/, users/,
+│   │                coupons/, reviews/, contacts/, backups/
 │   ├── auth/        login, register
-│   └── errors/      404, 403, 419, 500
+│   └── errors/      layout, 403, 404, 419, 429, 500
 ├── routes/web.php
-└── tests/Feature/   HomeTest, CheckoutAccessTest, AdminAccessTest, PlaceOrderTest, CancelOrderTest, OrderStatusTest
+└── tests/Feature/Http/Controllers/
+    ├── Client/  HomeControllerTest, CheckoutControllerTest, OrderControllerTest
+    └── Admin/   OrderControllerTest, DashboardControllerTest      (8 test của đề bài)
 ```
 
 ## 5. ERD – Sơ đồ thực thể (Mermaid)
@@ -237,9 +250,9 @@ erDiagram
 ```mermaid
 flowchart LR
     subgraph Khach["Khách (chưa đăng nhập)"]
-        UC1[Xem trang chủ, lookbook]
+        UC1[Xem trang chủ]
         UC2[Xem / lọc / tìm sản phẩm]
-        UC3[Xem chi tiết, quick view]
+        UC3[Xem chi tiết sản phẩm]
         UC4[Thêm vào giỏ, sửa giỏ]
         UC5[Gửi liên hệ]
         UC6[Đăng ký / Đăng nhập]
@@ -261,6 +274,7 @@ flowchart LR
         UC18[CRUD mã giảm giá]
         UC19[Ẩn / hiện đánh giá]
         UC20[Đọc / xóa liên hệ]
+        UC21[Sao lưu, phục hồi dữ liệu]
     end
     K((Khách)) --> Khach
     T((Khách hàng)) --> Khach
@@ -274,7 +288,12 @@ flowchart LR
 
 Quy ước: URL tiếng Việt không dấu; tên route tiếng Anh; `{product:slug}` là route model binding theo slug; `{order:code}` theo mã đơn. Middleware `active` (EnsureUserIsActive) được gắn cho toàn bộ nhóm `web` nên không ghi lại từng dòng.
 
-### 7.1 Khách hàng – trang HTML
+> **Cập nhật sau Giai đoạn 8.** Bảng dưới là 78 route hiện tại (`php artisan route:list --except-vendor`). Giỏ hàng, mã giảm giá,
+> yêu thích chuyển từ API sang form thường; chỉ còn một API trả JSON là gợi ý tìm kiếm. Quyền xem, hủy đơn và viết, sửa đánh giá
+> không còn gắn `->can()` trên route mà kiểm tra trong controller bằng `abort_unless(... ->can(...), 403)`.
+> Các route `throttle` có tên bộ đếm riêng ở tham số thứ ba. Chi tiết thay đổi xem [`docs/12`](12-giai-doan-8-don-gian-hoa.md).
+
+### 7.1 Khách hàng – trang HTML và form
 
 | Method | URL | Name | Controller@action | Middleware | TV |
 |---|---|---|---|---|---|
@@ -283,20 +302,26 @@ Quy ước: URL tiếng Việt không dấu; tên route tiếng Anh; `{product:s
 | GET | `/danh-muc/{category:slug}` | `categories.show` | Client\ProductController@category | – | TV2 |
 | GET | `/san-pham/{product:slug}` | `products.show` | Client\ProductController@show | – | TV2 |
 | GET | `/gio-hang` | `cart.index` | Client\CartController@index | – | TV3 |
+| POST | `/gio-hang` | `cart.store` | Client\CartController@store | – | TV3 |
+| PATCH | `/gio-hang/{variant}` | `cart.update` | Client\CartController@update | `whereNumber('variant')` | TV3 |
+| DELETE | `/gio-hang/{variant}` | `cart.destroy` | Client\CartController@destroy | `whereNumber('variant')` | TV3 |
+| POST | `/gio-hang/ma-giam-gia` | `coupon.apply` | Client\CartController@applyCoupon | throttle:10,1,ma-giam-gia | TV3 |
+| DELETE | `/gio-hang/ma-giam-gia` | `coupon.remove` | Client\CartController@removeCoupon | – | TV3 |
 | GET | `/thanh-toan` | `checkout.index` | Client\CheckoutController@index | auth | TV3 |
 | POST | `/thanh-toan` | `checkout.store` | Client\CheckoutController@store | auth | TV3 |
-| GET | `/dat-hang-thanh-cong/{order:code}` | `checkout.success` | Client\CheckoutController@success | auth, can:view,order | TV3 |
+| GET | `/dat-hang-thanh-cong/{order:code}` | `checkout.success` | Client\CheckoutController@success | auth; OrderPolicy::view trong controller | TV3 |
 | GET | `/yeu-thich` | `wishlist.index` | Client\WishlistController@index | auth | TV3 |
+| POST | `/yeu-thich/{product}` | `wishlist.toggle` | Client\WishlistController@toggle | auth | TV3 |
 | GET | `/tai-khoan` | `account.edit` | Client\AccountController@edit | auth | TV1 |
 | PUT | `/tai-khoan` | `account.update` | Client\AccountController@update | auth | TV1 |
 | PUT | `/tai-khoan/mat-khau` | `account.password` | Client\AccountController@updatePassword | auth | TV1 |
 | GET | `/tai-khoan/don-hang` | `account.orders.index` | Client\OrderController@index | auth | TV3 |
-| GET | `/tai-khoan/don-hang/{order:code}` | `account.orders.show` | Client\OrderController@show | auth, can:view,order | TV3 |
-| POST | `/tai-khoan/don-hang/{order:code}/huy` | `account.orders.cancel` | Client\OrderController@cancel | auth, can:cancel,order | TV3 |
-| POST | `/san-pham/{product:slug}/danh-gia` | `reviews.store` | Client\ReviewController@store | auth | TV3 |
-| PUT | `/danh-gia/{review}` | `reviews.update` | Client\ReviewController@update | auth | TV3 |
+| GET | `/tai-khoan/don-hang/{order:code}` | `account.orders.show` | Client\OrderController@show | auth; OrderPolicy::view trong controller | TV3 |
+| POST | `/tai-khoan/don-hang/{order:code}/huy` | `account.orders.cancel` | Client\OrderController@cancel | auth; OrderPolicy::cancel trong controller | TV3 |
+| POST | `/san-pham/{product:slug}/danh-gia` | `reviews.store` | Client\ReviewController@store | auth; ReviewPolicy::create trong controller | TV3 |
+| PUT | `/danh-gia/{review}` | `reviews.update` | Client\ReviewController@update | auth; ReviewPolicy::update trong controller | TV3 |
 | GET | `/lien-he` | `contact.create` | Client\ContactController@create | – | TV2 |
-| POST | `/lien-he` | `contact.store` | Client\ContactController@store | throttle:5,1 | TV2 |
+| POST | `/lien-he` | `contact.store` | Client\ContactController@store | throttle:5,1,lien-he | TV2 |
 | GET | `/gioi-thieu` | `pages.about` | Client\PageController@about | – | TV2 |
 | GET | `/huong-dan-chon-size` | `pages.size-guide` | Client\PageController@sizeGuide | – | TV2 |
 
@@ -305,25 +330,16 @@ Quy ước: URL tiếng Việt không dấu; tên route tiếng Anh; `{product:s
 | Method | URL | Name | Controller@action | Middleware | TV |
 |---|---|---|---|---|---|
 | GET | `/dang-nhap` | `login` | Auth\LoginController@create | guest | TV1 |
-| POST | `/dang-nhap` | `login.store` | Auth\LoginController@store | guest · *GĐ2: giới hạn 5 lần SAI/phút đặt trong LoginRequest (RateLimiter) thay cho throttle:5,1* | TV1 |
+| POST | `/dang-nhap` | `login.store` | Auth\LoginController@store | guest, throttle:5,1,dang-nhap | TV1 |
 | GET | `/dang-ky` | `register` | Auth\RegisterController@create | guest | TV1 |
 | POST | `/dang-ky` | `register.store` | Auth\RegisterController@store | guest | TV1 |
 | POST | `/dang-xuat` | `logout` | Auth\LoginController@destroy | auth | TV1 |
 
-### 7.3 API nội bộ (trả JSON, gọi bằng fetch + X-CSRF-TOKEN) – prefix `/api`
+### 7.3 API gợi ý tìm kiếm (trả JSON, `search.js` gọi bằng fetch)
 
 | Method | URL | Name | Controller@action | Middleware | TV |
 |---|---|---|---|---|---|
-| GET | `/api/san-pham/loc` | `api.products.filter` | Client\ProductController@filter | – | TV2 |
-| GET | `/api/san-pham/{product:slug}/xem-nhanh` | `api.products.quick-view` | Client\ProductController@quickView | – | TV2 |
-| GET | `/api/tim-kiem/goi-y` | `api.search.suggest` | Client\SearchController@suggest | throttle:60,1 | TV2 |
-| GET | `/api/gio-hang` | `api.cart.show` | Client\CartController@show | – | TV3 |
-| POST | `/api/gio-hang` | `api.cart.store` | Client\CartController@store | – | TV3 |
-| PATCH | `/api/gio-hang/{variant}` | `api.cart.update` | Client\CartController@update | – | TV3 |
-| DELETE | `/api/gio-hang/{variant}` | `api.cart.destroy` | Client\CartController@destroy | – | TV3 |
-| POST | `/api/ma-giam-gia` | `api.coupon.apply` | Client\CartController@applyCoupon | – | TV3 |
-| DELETE | `/api/ma-giam-gia` | `api.coupon.remove` | Client\CartController@removeCoupon | – | TV3 |
-| POST | `/api/yeu-thich/{product}` | `api.wishlist.toggle` | Client\WishlistController@toggle | auth | TV3 |
+| GET | `/api/tim-kiem/goi-y` | `api.search.suggest` | Client\SearchController@suggest | throttle:60,1,tim-kiem | TV2 |
 
 ### 7.4 Quản trị – prefix `/admin`, middleware `auth` + `admin`, name `admin.*`
 
@@ -344,6 +360,9 @@ Quy ước: URL tiếng Việt không dấu; tên route tiếng Anh; `{product:s
 | DELETE | `/admin/products/{product}` | `admin.products.destroy` | Admin\ProductController@destroy | TV4 |
 | PATCH | `/admin/products/{product}/toggle` | `admin.products.toggle` | Admin\ProductController@toggle | TV4 |
 | DELETE | `/admin/products/images/{image}` | `admin.products.images.destroy` | Admin\ProductController@destroyImage | TV4 |
+| POST | `/admin/products/{product}/variants` | `admin.products.variants.store` | Admin\ProductVariantController@store | TV4 |
+| PATCH | `/admin/variants/{variant}` | `admin.variants.update` | Admin\ProductVariantController@update | TV4 |
+| DELETE | `/admin/variants/{variant}` | `admin.variants.destroy` | Admin\ProductVariantController@destroy | TV4 |
 | GET | `/admin/orders` | `admin.orders.index` | Admin\OrderController@index | TV4 |
 | GET | `/admin/orders/{order}` | `admin.orders.show` | Admin\OrderController@show | TV4 |
 | PATCH | `/admin/orders/{order}/status` | `admin.orders.status` | Admin\OrderController@updateStatus | TV4 |
@@ -365,8 +384,16 @@ Quy ước: URL tiếng Việt không dấu; tên route tiếng Anh; `{product:s
 | GET | `/admin/contacts/{contact}` | `admin.contacts.show` | Admin\ContactController@show | TV4 |
 | PATCH | `/admin/contacts/{contact}/read` | `admin.contacts.read` | Admin\ContactController@markRead | TV4 |
 | DELETE | `/admin/contacts/{contact}` | `admin.contacts.destroy` | Admin\ContactController@destroy | TV4 |
+| GET | `/admin/sao-luu` | `admin.backups.index` | Admin\BackupController@index | TV4 |
+| POST | `/admin/sao-luu` | `admin.backups.store` | Admin\BackupController@store | TV4 |
+| POST | `/admin/sao-luu/tai-len` | `admin.backups.upload` | Admin\BackupController@upload | TV4 |
+| GET | `/admin/sao-luu/{file}` | `admin.backups.download` | Admin\BackupController@download | TV4 |
+| POST | `/admin/sao-luu/{file}/phuc-hoi` | `admin.backups.restore` | Admin\BackupController@restore | TV4 |
+| DELETE | `/admin/sao-luu/{file}` | `admin.backups.destroy` | Admin\BackupController@destroy | TV4 |
 
-**Từ Giai đoạn 2:** các route chưa có Controller được khai báo tạm bằng `Route::view(..., 'client.coming-soon' | 'admin.coming-soon')` để menu không lỗi; giai đoạn phụ trách thay dòng đó bằng route tới Controller, giữ nguyên tên route. Khi `APP_ENV=local` có thêm `/design-system` (trang mẫu giao diện) và `/xem-trang-loi/{code}` (xem trước trang lỗi 403, 404, 419, 429, 500).
+Tham số `{file}` của 3 route sao lưu cuối ràng buộc `->where('file', '[A-Za-z0-9_-]+\.sql')`: chỉ nhận tên gồm chữ, số, `-`, `_` và đuôi `.sql`.
+
+**Lịch sử:** từ Giai đoạn 2 tới Giai đoạn 5, route chưa có Controller được khai báo tạm bằng `Route::view(...)` để menu không lỗi; Giai đoạn 6 đã thay hết bằng route tới Controller. Các route `/design-system`, `/xem-trang-loi/{code}`, API lọc sản phẩm, xem nhanh, giỏ hàng, mã giảm giá, yêu thích đã bỏ ở Giai đoạn 8.
 
 Các nhóm `categories`, `products`, `coupons` dùng `Route::resource()->except('show')`; `orders`, `users` dùng `->only(['index','show'])`; `reviews` dùng `->only(['index','destroy'])`; `contacts` dùng `->only(['index','show','destroy'])`.
 
@@ -385,12 +412,13 @@ git checkout -b dev && git push -u origin dev
 git checkout dev && git pull
 git checkout -b feature/tv3-gio-hang
 # ... code ...
-git add . && git commit -m "feat: CartService và giỏ hàng AJAX"
+git add . && git commit -m "feat: CartService và trang giỏ hàng"
 git push -u origin feature/tv3-gio-hang
 # → tạo Pull Request vào dev trên GitHub, TV1 review rồi merge
 
-# Sau khi dev có migration mới: KHÔNG gửi file .sql, chạy
-php artisan migrate:fresh --seed
+# Sau khi dev có migration mới: chạy migrate để thêm bảng, cột mới
+php artisan migrate
+# Dữ liệu mẫu chung của nhóm là database/bloomie.sql: muốn về đúng bộ mẫu thì Import lại file này (README, mục Cài đặt)
 ```
 
 Trên GitHub: **Settings → Branches → Add rule** cho `main` và `dev`: bật "Require a pull request before merging" để không ai push thẳng.

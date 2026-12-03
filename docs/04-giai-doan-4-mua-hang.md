@@ -1,5 +1,10 @@
 # Giai đoạn 4 – Mua hàng
 
+> **Tài liệu lịch sử.** File này ghi lại cách làm ở giai đoạn trên, trước khi đồ án được đơn giản hóa ở Giai đoạn 8 (16/10/2026).
+> Nhiều kỹ thuật nhắc tới bên dưới đã bỏ hoặc được viết lại ở mức kiến thức đã học (Lab 1 đến Lab 7). Code hiện tại xem
+> [docs/08](08-doc-hieu-tong-quan.md) tới [docs/11](11-doc-hieu-file-giao-dien.md); danh sách thay đổi và lý do xem
+> [docs/12](12-giai-doan-8-don-gian-hoa.md).
+
 > Giỏ hàng lưu trong session kèm drawer, sản phẩm yêu thích, mã giảm giá, thanh toán, OrderService chạy trong
 > transaction có khóa tồn kho, VietQR, đơn hàng phía khách, hủy đơn hoàn kho, đánh giá sản phẩm.
 > Người phụ trách chính: **TV3**. Kiểm chứng bằng toàn bộ 75 test PHPUnit của dự án, trong đó 73 test mới cho giai đoạn này,

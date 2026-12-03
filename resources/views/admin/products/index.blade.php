@@ -21,7 +21,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-category" class="visually-hidden">Danh mục</label>
-            <select id="filter-category" name="category" class="form-select" data-auto-submit>
+            <select id="filter-category" name="category" class="form-select" onchange="this.form.submit()">
                 <option value="">Tất cả danh mục</option>
                 @foreach ($categories as $root)
                     <option value="{{ $root->id }}" @selected((string) ($filters['category'] ?? '') === (string) $root->id)>{{ $root->name }}</option>
@@ -33,7 +33,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-status" class="visually-hidden">Trạng thái</label>
-            <select id="filter-status" name="status" class="form-select" data-auto-submit>
+            <select id="filter-status" name="status" class="form-select" onchange="this.form.submit()">
                 <option value="">Mọi trạng thái</option>
                 <option value="active" @selected(($filters['status'] ?? '') === 'active')>Đang bán</option>
                 <option value="hidden" @selected(($filters['status'] ?? '') === 'hidden')>Đã ẩn</option>
@@ -41,7 +41,7 @@
             </select>
         </div>
         <label class="form-check admin-toolbar__check">
-            <input type="checkbox" name="stock" value="low" class="form-check-input" @checked(isset($filters['stock'])) data-auto-submit>
+            <input type="checkbox" name="stock" value="low" class="form-check-input" @checked(isset($filters['stock'])) onchange="this.form.submit()">
             <span class="form-check-label">Sắp hết hàng</span>
         </label>
         <button type="submit" class="btn-bloom btn-bloom--sm">Lọc</button>
@@ -64,10 +64,15 @@
                 </thead>
                 <tbody>
                     @forelse ($products as $product)
+                        @php
+                            // Tính từ biến thể đã nạp sẵn: tổng tồn kho và số biến thể dưới ngưỡng sắp hết
+                            $totalStock = $product->variants->sum('stock');
+                            $lowStockCount = $product->variants->where('stock', '<', \App\Models\ProductVariant::LOW_STOCK_THRESHOLD)->count();
+                        @endphp
                         <tr>
                             <td>
                                 <span class="admin-entity">
-                                    <img src="{{ $product->thumbnail_url }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
+                                    <img src="{{ $product->thumbnailUrl() }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
                                     <span>
                                         <a href="{{ route('admin.products.edit', $product) }}" class="admin-entity__name">{{ $product->name }}</a>
                                         <small class="admin-muted d-block">
@@ -78,23 +83,30 @@
                             </td>
                             <td><x-price :price="$product->price" :sale-price="$product->sale_price" /></td>
                             <td class="text-center">
-                                {{ (int) $product->total_stock }}
-                                @if ($product->low_stock_count > 0)
-                                    <span class="admin-badge admin-badge--warning d-block mt-1">{{ $product->low_stock_count }} biến thể sắp hết</span>
+                                {{ $totalStock }}
+                                @if ($lowStockCount > 0)
+                                    <span class="admin-badge admin-badge--warning d-block mt-1">{{ $lowStockCount }} biến thể sắp hết</span>
                                 @endif
                             </td>
                             <td>
+                                {{-- Mỗi nút là một form PATCH nhỏ, ô ẩn field cho controller biết đổi cột nào --}}
                                 <div class="admin-toggles">
-                                    @foreach (['is_active' => 'Đang bán', 'is_featured' => 'Nổi bật'] as $field => $label)
-                                        <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="admin-inline-form">
-                                            @csrf
-                                            @method('PATCH')
-                                            <input type="hidden" name="field" value="{{ $field }}">
-                                            <button type="submit" @class(['admin-pill', 'is-on' => $product->{$field}]) aria-pressed="{{ $product->{$field} ? 'true' : 'false' }}" title="Bấm để đổi">
-                                                {{ $label }}
-                                            </button>
-                                        </form>
-                                    @endforeach
+                                    <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="admin-inline-form">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="field" value="is_active">
+                                        <button type="submit" @class(['admin-pill', 'is-on' => $product->is_active]) aria-pressed="{{ $product->is_active ? 'true' : 'false' }}" title="Bấm để đổi">
+                                            Đang bán
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="admin-inline-form">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="field" value="is_featured">
+                                        <button type="submit" @class(['admin-pill', 'is-on' => $product->is_featured]) aria-pressed="{{ $product->is_featured ? 'true' : 'false' }}" title="Bấm để đổi">
+                                            Nổi bật
+                                        </button>
+                                    </form>
                                 </div>
                             </td>
                             <td class="text-end">
@@ -111,7 +123,6 @@
                                         'action' => route('admin.products.destroy', $product),
                                         'confirm' => "Xóa “{$product->name}” cùng toàn bộ ảnh và biến thể? Đơn hàng cũ vẫn giữ thông tin sản phẩm.",
                                         'label' => "Xóa {$product->name}",
-                                        'title' => 'Xóa sản phẩm',
                                     ])
                                 </div>
                             </td>

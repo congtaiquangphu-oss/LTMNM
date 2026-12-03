@@ -11,14 +11,11 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class ProductImageFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
             'product_id' => Product::factory(),
-            'path' => 'https://picsum.photos/seed/'.fake()->unique()->bothify('bloomie-####??').'/600/800',
+            'path' => 'https://picsum.photos/seed/bloomie-'.fake()->unique()->numberBetween(1, 99999).'/600/800',
             'sort_order' => 0,
         ];
     }

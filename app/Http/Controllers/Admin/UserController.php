@@ -2,67 +2,92 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
  * Quản lý khách hàng: danh sách, tìm kiếm, lịch sử mua, khóa/mở tài khoản. · [TV4]
- * Tài khoản bị khóa bị đăng xuất ở request kế tiếp nhờ middleware EnsureUserIsActive (GĐ2).
+ * Tài khoản bị khóa bị đăng xuất ở request kế tiếp nhờ middleware EnsureUserIsActive.
  */
 class UserController extends Controller
 {
     public function index(Request $request): View
     {
-        $filters = Validator::make($request->query(), [
-            'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(['active', 'locked'])],
-        ])->valid();
+        // Đọc bộ lọc trên URL; $filters chỉ giữ bộ lọc hợp lệ để view chọn sẵn
+        $filters = [];
+        $query = User::where('role', 'customer');
 
-        $users = User::customers()
-            ->withCount('orders')
-            // Tổng chi tiêu = tổng tiền các đơn HOÀN THÀNH (truy vấn con SUM, không nạp từng đơn)
-            ->withSum(['orders as total_spent' => fn (Builder $order) => $order->where('status', OrderStatus::Completed)], 'total')
-            ->when($filters['q'] ?? null, function (Builder $query, string $keyword): void {
-                $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword).'%';
-                $query->where(fn (Builder $inner) => $inner
-                    ->where('name', 'like', $pattern)
-                    ->orWhere('email', 'like', $pattern)
-                    ->orWhere('phone', 'like', $pattern));
-            })
-            ->when(($filters['status'] ?? null) === 'active', fn (Builder $query) => $query->where('is_active', true))
-            ->when(($filters['status'] ?? null) === 'locked', fn (Builder $query) => $query->where('is_active', false))
-            ->latest()
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $keyword = $request->query('q');
 
-        return view('admin.users.index', ['users' => $users, 'filters' => $filters]);
+        if (is_string($keyword)) {
+            $filters['q'] = $keyword;
+            // Tìm cùng lúc trên 3 cột bằng OR, dấu ? được thay bằng giá trị như câu lệnh chuẩn bị (prepared statement) của Lab 4
+            $pattern = '%'.$keyword.'%';
+            $query->whereRaw('(name LIKE ? OR email LIKE ? OR phone LIKE ?)', [$pattern, $pattern, $pattern]);
+        }
+
+        $status = $request->query('status');
+
+        if ($status === 'active') {
+            $filters['status'] = $status;
+            $query->where('is_active', true);
+        } elseif ($status === 'locked') {
+            $filters['status'] = $status;
+            $query->where('is_active', false);
+        }
+
+        $users = $query->latest()->orderByDesc('id')->paginate(15)->withQueryString();
+        $userIds = $users->pluck('id');
+
+        // Số đơn của từng khách trên trang: SELECT user_id, COUNT(*) AS total FROM orders WHERE user_id IN (...) GROUP BY user_id
+        $orderCounts = DB::table('orders')
+            ->whereIn('user_id', $userIds)
+            ->select('user_id', DB::raw('COUNT(*) AS total'))
+            ->groupBy('user_id')
+            ->pluck('total', 'user_id');
+
+        // Tổng chi tiêu = tổng tiền các đơn HOÀN THÀNH: SELECT user_id, SUM(total) ... WHERE status = 'completed' GROUP BY user_id
+        $totalSpent = DB::table('orders')
+            ->whereIn('user_id', $userIds)
+            ->where('status', 'completed')
+            ->select('user_id', DB::raw('SUM(total) AS total'))
+            ->groupBy('user_id')
+            ->pluck('total', 'user_id');
+
+        return view('admin.users.index', [
+            'users' => $users,
+            'orderCounts' => $orderCounts,
+            'totalSpent' => $totalSpent,
+            'filters' => $filters,
+        ]);
     }
 
     public function show(User $user): View
     {
-        $orders = $user->orders()->withCount('items')->latest()->latest('id')->paginate(10);
+        // with('items'): nạp sẵn dòng hàng để đếm số sản phẩm của từng đơn
+        $orders = Order::where('user_id', $user->id)
+            ->with('items')
+            ->latest()
+            ->orderByDesc('id')
+            ->paginate(10);
 
-        // Số đơn theo từng trạng thái của khách này, 1 truy vấn GROUP BY
-        $countsByStatus = $user->orders()
-            ->toBase()
-            ->selectRaw('status, COUNT(*) AS orders_count')
+        // Số đơn theo từng trạng thái của khách này: SELECT status, COUNT(*) ... GROUP BY status
+        $countsByStatus = DB::table('orders')
+            ->where('user_id', $user->id)
+            ->select('status', DB::raw('COUNT(*) AS total'))
             ->groupBy('status')
-            ->pluck('orders_count', 'status')
-            ->map(fn ($count): int => (int) $count);
+            ->pluck('total', 'status');
 
         return view('admin.users.show', [
             'user' => $user,
             'orders' => $orders,
             'countsByStatus' => $countsByStatus,
-            'totalSpent' => (int) $user->orders()->completed()->sum('total'),
+            'totalSpent' => (int) Order::where('user_id', $user->id)->where('status', 'completed')->sum('total'),
         ]);
     }
 
@@ -76,8 +101,10 @@ class UserController extends Controller
         $user->is_active = ! $user->is_active;
         $user->save();
 
-        return back()->with('success', $user->is_active
-            ? "Đã mở khóa tài khoản {$user->name}."
-            : "Đã khóa tài khoản {$user->name}. Khách sẽ bị đăng xuất ở lần tải trang kế tiếp.");
+        if ($user->is_active) {
+            return back()->with('success', "Đã mở khóa tài khoản {$user->name}.");
+        }
+
+        return back()->with('success', "Đã khóa tài khoản {$user->name}. Khách sẽ bị đăng xuất ở lần tải trang kế tiếp.");
     }
 }

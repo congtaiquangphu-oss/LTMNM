@@ -1,10 +1,10 @@
 {{--
     Header · [TV2]
-    - Trang có hero (body.has-hero): header trong suốt nằm đè lên ảnh, chữ trắng.
-    - Cuộn trang: nền hồng nhạt mờ (backdrop-filter); cuộn xuống ẩn, cuộn lên hiện lại (motion.js).
-    - $menuCategories, $cartCount do View Composer trong AppServiceProvider gửi sang.
+    - Dính trên đầu trang khi cuộn nhờ class sticky-top của Bootstrap.
+    - "Sản phẩm" và kính lúp là dropdown của Bootstrap: chỉ cần thuộc tính data-bs-toggle="dropdown", không viết JS.
+    - $menuCategories, $cartCount do layouts/app tính sẵn ở đầu file, @include tự nhận các biến này.
 --}}
-<header class="site-header" data-site-header>
+<header class="site-header sticky-top">
     <div class="site-header__inner container-bloom">
         <div class="site-header__left">
             <button class="icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" aria-controls="mobileMenu" aria-label="Mở menu">
@@ -12,11 +12,26 @@
             </button>
 
             <nav class="main-nav d-none d-lg-flex" aria-label="Menu chính">
-                <div class="main-nav__item" data-mega>
-                    <a href="{{ route('products.index') }}" class="main-nav__link" data-mega-trigger aria-haspopup="true" aria-expanded="false" aria-controls="megaMenu">
+                <div class="dropdown">
+                    <button class="main-nav__link" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         Sản phẩm <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                    </a>
-                    @include('partials.mega-menu')
+                    </button>
+                    {{-- Mỗi cột là một danh mục gốc, bên dưới là các danh mục con --}}
+                    <div class="dropdown-menu category-menu">
+                        <a href="{{ route('products.index') }}" class="category-menu__all">Tất cả sản phẩm</a>
+                        <div class="category-menu__columns">
+                            @foreach ($menuCategories as $rootCategory)
+                                <div>
+                                    <a href="{{ route('categories.show', $rootCategory->slug) }}" class="category-menu__title">{{ $rootCategory->name }}</a>
+                                    <ul class="category-menu__list">
+                                        @foreach ($rootCategory->children as $childCategory)
+                                            <li><a href="{{ route('categories.show', $childCategory->slug) }}">{{ $childCategory->name }}</a></li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
                 </div>
                 <a href="{{ route('products.index', ['sort' => 'newest']) }}" class="main-nav__link">Hàng mới</a>
                 <a href="{{ route('products.index', ['sale' => 1]) }}" class="main-nav__link main-nav__link--sale">Sale</a>
@@ -27,10 +42,28 @@
         <a href="{{ route('home') }}" class="site-logo" aria-label="Bloomie, về trang chủ">Bloomie</a>
 
         <div class="site-header__right">
-            {{-- GĐ3 · TV2: search.js chặn click để mở overlay tìm kiếm. Khi chưa có JS, đây vẫn là link tới trang sản phẩm. --}}
-            <a href="{{ route('products.index') }}" class="icon-btn" data-search-open aria-label="Tìm kiếm">
-                <i class="bi bi-search" aria-hidden="true"></i>
-            </a>
+            {{-- data-bs-auto-close="outside": bấm vào ô nhập không làm dropdown đóng lại.
+                 Form gửi GET bình thường: gõ từ khóa rồi Enter là sang trang /san-pham?q=...
+                 Trong lúc gõ, search.js gọi API ở data-suggest-url rồi hiện gợi ý vào #searchResults --}}
+            <div class="dropdown">
+                <button class="icon-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Tìm kiếm">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end header-search">
+                    <form action="{{ route('products.index') }}" method="GET" class="search-form" role="search">
+                        <label for="headerSearch" class="visually-hidden">Tìm sản phẩm</label>
+                        <input id="headerSearch" type="search" name="q" class="form-control" placeholder="Bạn đang tìm gì hôm nay?" maxlength="100" autocomplete="off" data-suggest-url="{{ route('api.search.suggest') }}">
+                        <button type="submit" class="icon-btn" aria-label="Tìm kiếm"><i class="bi bi-search" aria-hidden="true"></i></button>
+                    </form>
+                    <ul class="search-results" id="searchResults" aria-live="polite"></ul>
+                    <p class="eyebrow mt-3 mb-2">Tìm kiếm phổ biến</p>
+                    <div class="chip-nav">
+                        @foreach (config('home.popular_searches') as $term)
+                            <a href="{{ route('products.index', ['q' => $term]) }}" class="chip">{{ $term }}</a>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
             <a href="{{ route('wishlist.index') }}" class="icon-btn d-none d-sm-inline-flex" aria-label="Sản phẩm yêu thích">
                 <i class="bi bi-heart" aria-hidden="true"></i>
             </a>
@@ -64,8 +97,8 @@
                 </a>
             @endauth
 
-            {{-- GĐ4 · TV3: cart.js chặn click để mở giỏ hàng dạng drawer, cập nhật số bằng Bloomie.setCartCount() --}}
-            <a href="{{ route('cart.index') }}" class="icon-btn cart-btn" data-cart-open aria-label="Giỏ hàng">
+            {{-- Số trên biểu tượng giỏ: cart.js cập nhật lại sau khi thêm vào giỏ bằng fetch ở trang chi tiết --}}
+            <a href="{{ route('cart.index') }}" class="icon-btn cart-btn" aria-label="Giỏ hàng">
                 <i class="bi bi-bag" aria-hidden="true"></i>
                 <span class="cart-count" data-cart-count="{{ $cartCount }}">{{ $cartCount }}</span>
             </a>

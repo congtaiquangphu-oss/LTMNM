@@ -3,13 +3,14 @@
     Biến: $user, tùy chọn $compact (true: nút biểu tượng nhỏ trong bảng).
 --}}
 @php
-    $compact ??= false;
+    $compact = $compact ?? false;
     $question = $user->is_active
         ? "Khóa tài khoản {$user->name}? Khách sẽ bị đăng xuất và không đăng nhập lại được."
         : "Mở khóa tài khoản {$user->name}?";
 @endphp
 
-<form method="POST" action="{{ route('admin.users.toggle', $user) }}" class="admin-inline-form" data-confirm="{{ $question }}" data-confirm-title="{{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản' }}" data-confirm-button="{{ $user->is_active ? 'Khóa' : 'Mở khóa' }}">
+{{-- addslashes(): tên khách có dấu ' cũng không làm vỡ chuỗi JavaScript trong confirm() --}}
+<form method="POST" action="{{ route('admin.users.toggle', $user) }}" class="admin-inline-form" onsubmit="return confirm('{{ addslashes($question) }}')">
     @csrf
     @method('PATCH')
     @if ($compact)

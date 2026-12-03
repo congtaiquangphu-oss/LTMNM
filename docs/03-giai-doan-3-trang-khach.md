@@ -1,5 +1,10 @@
 # Giai đoạn 3 – Trang khách hàng
 
+> **Tài liệu lịch sử.** File này ghi lại cách làm ở giai đoạn trên, trước khi đồ án được đơn giản hóa ở Giai đoạn 8 (16/10/2026).
+> Nhiều kỹ thuật nhắc tới bên dưới đã bỏ hoặc được viết lại ở mức kiến thức đã học (Lab 1 đến Lab 7). Code hiện tại xem
+> [docs/08](08-doc-hieu-tong-quan.md) tới [docs/11](11-doc-hieu-file-giao-dien.md); danh sách thay đổi và lý do xem
+> [docs/12](12-giai-doan-8-don-gian-hoa.md).
+
 > Trang chủ đầy đủ, danh sách sản phẩm lọc bằng AJAX, trang danh mục, chi tiết sản phẩm, xem nhanh,
 > tìm kiếm gợi ý, giới thiệu, hướng dẫn chọn size, liên hệ. Người phụ trách chính: **TV2**.
 > Kiểm tra bằng request HTTP thật, Chrome headless và đếm truy vấn CSDL từng trang.

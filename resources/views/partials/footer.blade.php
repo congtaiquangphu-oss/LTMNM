@@ -1,21 +1,8 @@
 {{--
-    Footer nền ca cao, chữ kem; chữ BLOOMIE cỡ cực lớn chạy ngang cuối trang. · [TV2]
+    Footer nền ca cao, chữ kem; chữ BLOOMIE cỡ lớn nằm cuối trang. · [TV2]
 --}}
 <footer class="site-footer">
     <div class="container-bloom">
-        <section class="footer-newsletter" aria-labelledby="newsletterTitle">
-            <div>
-                <p class="eyebrow">Bản tin Bloomie</p>
-                <h2 id="newsletterTitle" class="footer-newsletter__title">Nhận ưu đãi <em>riêng</em> mỗi tuần</h2>
-            </div>
-            {{-- CSDL của đề bài chưa có bảng lưu email bản tin, nên form chỉ kiểm tra email và cảm ơn (app.js), không gửi lên server --}}
-            <form class="footer-newsletter__form" data-newsletter-form novalidate>
-                <label for="newsletterEmail" class="visually-hidden">Email của bạn</label>
-                <input id="newsletterEmail" type="email" name="email" placeholder="Email của bạn" required autocomplete="email">
-                <button type="submit" class="btn-bloom btn-bloom--ghost-light">Đăng ký</button>
-            </form>
-        </section>
-
         <div class="footer-grid">
             <div class="footer-brand">
                 <a href="{{ route('home') }}" class="site-logo">Bloomie</a>
@@ -59,18 +46,7 @@
         </div>
     </div>
 
-    <div class="footer-wordmark" aria-hidden="true">
-        <div class="marquee" style="--marquee-duration: 45s">
-            @for ($group = 0; $group < 2; $group++)
-                <div class="marquee__group">
-                    @for ($repeat = 0; $repeat < 3; $repeat++)
-                        <span>Bloomie</span>
-                        <span class="marquee__star">✦</span>
-                    @endfor
-                </div>
-            @endfor
-        </div>
-    </div>
+    <p class="footer-wordmark" aria-hidden="true">Bloomie</p>
 
     <div class="footer-bottom container-bloom">
         <p>© {{ now()->year }} Bloomie. Đồ án Lập trình mã nguồn mở, Khoa Công nghệ thông tin, HUIT.</p>

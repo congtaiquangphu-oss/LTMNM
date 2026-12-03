@@ -15,7 +15,7 @@
     <section class="page-section container-bloom">
         <header class="page-header">
             <p class="eyebrow">Tài khoản</p>
-            <h1 class="page-title" data-split="load">Đơn hàng <em>của tôi</em></h1>
+            <h1 class="page-title">Đơn hàng <em>của tôi</em></h1>
         </header>
 
         <div class="account-layout">
@@ -26,9 +26,9 @@
                     <a href="{{ route('account.orders.index') }}" @class(['order-tabs__link', 'is-active' => $currentStatus === null]) @if ($currentStatus === null) aria-current="page" @endif>
                         Tất cả <span class="order-tabs__count">{{ $counts->sum() }}</span>
                     </a>
-                    @foreach (\App\Enums\OrderStatus::cases() as $status)
-                        <a href="{{ route('account.orders.index', ['status' => $status->value]) }}" @class(['order-tabs__link', 'is-active' => $currentStatus === $status]) @if ($currentStatus === $status) aria-current="page" @endif>
-                            {{ $status->label() }} <span class="order-tabs__count">{{ $counts[$status->value] ?? 0 }}</span>
+                    @foreach (\App\Models\Order::STATUSES as $status => $statusInfo)
+                        <a href="{{ route('account.orders.index', ['status' => $status]) }}" @class(['order-tabs__link', 'is-active' => $currentStatus === $status]) @if ($currentStatus === $status) aria-current="page" @endif>
+                            {{ $statusInfo['label'] }} <span class="order-tabs__count">{{ $counts[$status] ?? 0 }}</span>
                         </a>
                     @endforeach
                 </nav>
@@ -48,15 +48,15 @@
                         <div class="order-card__body">
                             <ul class="order-card__thumbs" aria-label="Sản phẩm trong đơn">
                                 @foreach ($order->items->take(3) as $item)
-                                    <li><img src="{{ $item->thumbnail_url }}" alt="{{ $item->product_name }}" width="56" height="75" loading="lazy"></li>
+                                    <li><img src="{{ $item->thumbnailUrl() }}" alt="{{ $item->product_name }}" width="56" height="75" loading="lazy"></li>
                                 @endforeach
                                 @if ($order->items->count() > 3)
                                     <li class="order-card__more">+{{ $order->items->count() - 3 }}</li>
                                 @endif
                             </ul>
                             <p class="order-card__summary">
-                                {{ $order->items->sum('quantity') }} sản phẩm · {{ $order->payment_method->shortLabel() }}
-                                @if ($order->payment_method === \App\Enums\PaymentMethod::BankTransfer)
+                                {{ $order->items->sum('quantity') }} sản phẩm · {{ \App\Models\Order::PAYMENT_METHODS[$order->payment_method]['short'] }}
+                                @if ($order->payment_method === 'bank_transfer')
                                     · {{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}
                                 @endif
                             </p>

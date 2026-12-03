@@ -1,17 +1,20 @@
 {{--
-    Form bộ lọc · [TV2]
-    action luôn là /san-pham: không có JS thì gửi GET, ProductController@index tự chuyển sang /danh-muc/{slug}.
-    Có JS (filters.js): đổi danh mục thì sang trang danh mục đó; đổi giá, size, màu, sắp xếp thì lọc bằng AJAX.
+    Form bộ lọc, gửi bằng GET · [TV2]
+    onchange="this.submit()": sự kiện change của mọi ô bên trong nổi lên tới thẻ form, nên đổi ô nào là gửi form ngay.
+    action luôn là /san-pham: chọn danh mục thì ProductController::index tự chuyển sang /danh-muc/{slug}.
 --}}
 @php
-    $activeRoot = $category?->parent ?? $category;
+    // Danh mục gốc đang xem (đang ở danh mục con thì lấy danh mục cha), để mở sẵn danh sách con của nhánh đó
+    $activeRootId = null;
+    $currentCategoryId = null;
+
+    if ($category !== null) {
+        $currentCategoryId = $category->id;
+        $activeRootId = $category->parent_id ?? $category->id;
+    }
 @endphp
 
-<form id="filterForm" class="filters" action="{{ route('products.index') }}" method="GET"
-      data-filter-form
-      data-api-url="{{ route('api.products.filter') }}"
-      data-page-url="{{ $pageUrl }}">
-
+<form id="filterForm" class="filters" action="{{ route('products.index') }}" method="GET" onchange="this.submit()">
     @if ($filters['q'] !== null)
         <input type="hidden" name="q" value="{{ $filters['q'] }}">
     @endif
@@ -21,24 +24,24 @@
         <ul class="filters__list">
             <li>
                 <label class="filters__option">
-                    <input type="radio" name="category" value="" data-url="{{ route('products.index') }}" @checked($category === null)>
+                    <input type="radio" name="category" value="" @checked($category === null)>
                     <span>Tất cả sản phẩm</span>
                 </label>
             </li>
             @foreach ($categories as $root)
                 <li>
                     <label class="filters__option">
-                        <input type="radio" name="category" value="{{ $root->slug }}" data-url="{{ route('categories.show', $root->slug) }}" @checked($category?->id === $root->id)>
+                        <input type="radio" name="category" value="{{ $root->slug }}" @checked($currentCategoryId === $root->id)>
                         <span>{{ $root->name }}</span>
                     </label>
 
                     {{-- Chỉ mở danh mục con của nhánh đang xem để cột lọc không quá dài --}}
-                    @if ($activeRoot?->id === $root->id && $root->children->isNotEmpty())
+                    @if ($activeRootId === $root->id && $root->children->isNotEmpty())
                         <ul class="filters__sublist">
                             @foreach ($root->children as $child)
                                 <li>
                                     <label class="filters__option">
-                                        <input type="radio" name="category" value="{{ $child->slug }}" data-url="{{ route('categories.show', $child->slug) }}" @checked($category?->id === $child->id)>
+                                        <input type="radio" name="category" value="{{ $child->slug }}" @checked($currentCategoryId === $child->id)>
                                         <span>{{ $child->name }}</span>
                                     </label>
                                 </li>
@@ -55,14 +58,14 @@
         <ul class="filters__list">
             <li>
                 <label class="filters__option">
-                    <input type="radio" name="price" value="" @checked($filters['price'] === null) data-filter-control>
+                    <input type="radio" name="price" value="" @checked($filters['price'] === null)>
                     <span>Tất cả mức giá</span>
                 </label>
             </li>
             @foreach ($priceRanges as $key => $range)
                 <li>
                     <label class="filters__option">
-                        <input type="radio" name="price" value="{{ $key }}" @checked($filters['price'] === $key) data-filter-control>
+                        <input type="radio" name="price" value="{{ $key }}" @checked($filters['price'] === $key)>
                         <span>{{ $range['label'] }}</span>
                     </label>
                 </li>
@@ -75,7 +78,7 @@
         <div class="filters__chips">
             @foreach ($sizes as $size)
                 <label class="choice-chip">
-                    <input type="checkbox" name="sizes[]" value="{{ $size }}" @checked(in_array($size, $filters['sizes'], true)) data-filter-control>
+                    <input type="checkbox" name="sizes[]" value="{{ $size }}" @checked(in_array($size, $filters['sizes'], true))>
                     <span>{{ $size }}</span>
                 </label>
             @endforeach
@@ -87,7 +90,7 @@
         <div class="filters__swatches">
             @foreach ($colors as $color)
                 <label class="swatch-option" title="{{ $color->color }}">
-                    <input type="checkbox" name="colors[]" value="{{ $color->color }}" @checked(in_array($color->color, $filters['colors'], true)) data-filter-control>
+                    <input type="checkbox" name="colors[]" value="{{ $color->color }}" @checked(in_array($color->color, $filters['colors'], true))>
                     <span class="swatch-option__dot" style="--dot: {{ $color->color_hex }}"></span>
                     <span class="swatch-option__label">{{ $color->color }}</span>
                 </label>
@@ -98,13 +101,14 @@
     <fieldset class="filters__group">
         <legend class="visually-hidden">Khuyến mãi</legend>
         <label class="filters__toggle">
-            <input type="checkbox" class="form-check-input" name="sale" value="1" @checked($filters['sale']) data-filter-control>
+            <input type="checkbox" class="form-check-input" name="sale" value="1" @checked($filters['sale'])>
             <span>Chỉ hiện sản phẩm đang giảm giá</span>
         </label>
     </fieldset>
 
+    {{-- Nút gửi dành cho máy tắt JavaScript; có JavaScript thì đổi lựa chọn là form tự gửi --}}
     <div class="filters__actions">
-        <button type="submit" class="btn-bloom btn-bloom--block" data-filter-apply>Xem kết quả</button>
-        <a href="{{ $pageUrl }}" class="link-underline" data-filter-reset>Xóa bộ lọc</a>
+        <button type="submit" class="btn-bloom btn-bloom--block">Xem kết quả</button>
+        <a href="{{ $pageUrl }}" class="link-underline">Xóa bộ lọc</a>
     </div>
 </form>

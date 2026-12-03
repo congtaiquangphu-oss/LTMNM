@@ -28,10 +28,20 @@
                 </thead>
                 <tbody>
                     @forelse ($categories as $root)
-                        @foreach ([$root, ...$root->children] as $category)
+                        @php
+                            // Danh mục gốc đứng trước, các danh mục con của nó xếp ngay bên dưới
+                            $rows = [$root];
+
+                            foreach ($root->children as $child) {
+                                $rows[] = $child;
+                            }
+                        @endphp
+                        @foreach ($rows as $category)
                             @php
-                                $isChild = ! $category->isRoot();
-                                $isDeletable = $category->products_count === 0 && ($isChild || $category->children_count === 0);
+                                $isChild = $category->parent_id !== null;
+                                $productCount = (int) ($productCounts[$category->id] ?? 0);
+                                // Xóa được khi không còn sản phẩm, và (với danh mục gốc) không còn danh mục con
+                                $isDeletable = $productCount === 0 && ($isChild || $category->children->isEmpty());
                             @endphp
                             <tr @class(['admin-table__child' => $isChild])>
                                 <td>
@@ -39,18 +49,18 @@
                                         @if ($isChild)
                                             <i class="bi bi-arrow-return-right admin-muted" aria-hidden="true"></i>
                                         @endif
-                                        <img src="{{ $category->image_url }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
+                                        <img src="{{ $category->imageUrl() }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
                                         <span>
                                             <strong>{{ $category->name }}</strong>
                                             @unless ($isChild)
-                                                <small class="admin-muted d-block">{{ $category->children_count }} danh mục con</small>
+                                                <small class="admin-muted d-block">{{ $category->children->count() }} danh mục con</small>
                                             @endunless
                                         </span>
                                     </span>
                                 </td>
                                 <td><code class="admin-code">{{ $category->slug }}</code></td>
                                 <td class="text-center">{{ $category->sort_order }}</td>
-                                <td class="text-center">{{ $category->products_count }}</td>
+                                <td class="text-center">{{ $productCount }}</td>
                                 <td class="text-end">
                                     <div class="admin-actions">
                                         <a href="{{ route('categories.show', $category) }}" class="admin-icon-btn" target="_blank" rel="noopener" aria-label="Xem {{ $category->name }} trên cửa hàng" title="Xem trên cửa hàng">

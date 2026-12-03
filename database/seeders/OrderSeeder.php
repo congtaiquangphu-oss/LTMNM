@@ -2,15 +2,13 @@
 
 namespace Database\Seeders;
 
-use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
-use App\Models\Coupon;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
-use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 class OrderSeeder extends Seeder
 {
@@ -22,196 +20,114 @@ class OrderSeeder extends Seeder
         'Thời gian giao hàng không phù hợp',
     ];
 
-    private const NOTES = [
-        'Giao giờ hành chính giúp mình nhé',
-        'Gọi trước khi giao 15 phút',
-        'Gói quà giúp mình, cảm ơn shop!',
-        'Gửi bảo vệ tòa nhà nếu mình không nghe máy',
-    ];
-
-    /**
-     * Đơn cũ mỗi tháng: key = số tháng trước tháng hiện tại, value = [số đơn hoàn thành, số đơn bị hủy].
-     * Số đơn hoàn thành tăng dần để biểu đồ doanh thu 6 tháng có xu hướng đi lên;
-     * mỗi tháng đúng 1 đơn hủy để tỉ lệ hủy ổn định (không để ngẫu nhiên làm biểu đồ "gãy").
-     *
-     * @var array<int, array{0: int, 1: int}>
-     */
-    private const PAST_ORDERS_PER_MONTH = [5 => [3, 1], 4 => [4, 1], 3 => [5, 1], 2 => [5, 1], 1 => [6, 1], 0 => [7, 1]];
-
-    /**
-     * @var Collection<int, ProductVariant>
-     */
-    private Collection $variants;
-
-    /**
-     * @var Collection<int, Coupon>
-     */
-    private Collection $coupons;
-
     public function run(): void
     {
-        // Nạp sẵn mọi biến thể KÈM sản phẩm (eager loading): vòng lặp tạo gần 50 đơn
-        // chỉ đọc dữ liệu trong bộ nhớ, không phát sinh hàng trăm truy vấn N+1
-        $this->variants = ProductVariant::with('product')->get();
-        $this->coupons = Coupon::all();
+        $demoCustomer = User::where('email', 'khach@bloomie.test')->first();
+        $customers = User::where('role', 'customer')->get();
 
-        $demoCustomer = User::where('email', 'khach@bloomie.test')->firstOrFail();
-        $otherCustomers = User::customers()->whereKeyNot($demoCustomer->id)->get()->all();
+        // 1) Khách demo có đơn ở đủ trạng thái để trình diễn: hủy đơn, xem tiến trình đơn, viết đánh giá
+        $this->createOrder($demoCustomer, 'pending', now()->subHours(20));
+        $this->createOrder($demoCustomer, 'shipping', now()->subDays(3));
+        $this->createOrder($demoCustomer, 'completed', now()->subDays(25));
+        $this->createOrder($demoCustomer, 'cancelled', now()->subDays(50));
+        $this->createOrder($demoCustomer, 'completed', now()->subDays(75));
 
-        // 1) Tài khoản demo có đủ trạng thái để trình diễn: hủy đơn chờ xác nhận,
-        //    xem timeline đơn đang giao, viết đánh giá cho đơn đã hoàn thành
-        $this->createOrder($demoCustomer, now()->subHours(20), OrderStatus::Pending, PaymentMethod::Cod);
-        $this->createOrder($demoCustomer, now()->subDays(3), OrderStatus::Shipping, PaymentMethod::BankTransfer);
-        $this->createOrder($demoCustomer, now()->subDays(25), OrderStatus::Completed);
-        $this->createOrder($demoCustomer, now()->subDays(50), OrderStatus::Cancelled);
-        $this->createOrder($demoCustomer, now()->subDays(75), OrderStatus::Completed);
-
-        // 2) Đơn trong 5 ngày gần đây, chưa hoàn tất: để trang quản trị có việc cần xử lý
-        $recentOrders = [
-            [2, OrderStatus::Pending], [10, OrderStatus::Pending], [30, OrderStatus::Pending],
-            [26, OrderStatus::Confirmed], [40, OrderStatus::Confirmed],
-            [60, OrderStatus::Shipping], [84, OrderStatus::Shipping], [110, OrderStatus::Shipping],
-        ];
-
-        foreach ($recentOrders as [$hoursAgo, $status]) {
-            $this->createOrder(fake()->randomElement($otherCustomers), now()->subHours($hoursAgo), $status);
+        // 2) Vài đơn mới chưa xử lý xong, để trang quản trị có việc cần làm
+        foreach (['pending', 'pending', 'confirmed', 'shipping'] as $status) {
+            $this->createOrder($customers->random(), $status, now()->subHours(rand(2, 72)));
         }
 
-        // 3) Đơn cũ trải đều 6 tháng gần nhất
-        foreach (self::PAST_ORDERS_PER_MONTH as $monthsAgo => [$completedCount, $cancelledCount]) {
-            $month = now()->subMonthsNoOverflow($monthsAgo);
-            $from = $month->copy()->startOfMonth();
-            // Không lấn vào 6 ngày gần nhất, khoảng đó đã dành cho đơn đang xử lý ở bước 2
-            $to = $month->copy()->endOfMonth()->min(now()->subDays(6));
+        // 3) Mỗi tháng trong 6 tháng gần nhất có 4 đơn hoàn thành và 1 đơn hủy, để biểu đồ doanh thu có số liệu
+        for ($month = 0; $month < 6; $month++) {
+            for ($i = 1; $i <= 5; $i++) {
+                $status = $i === 5 ? 'cancelled' : 'completed';
+                $placedAt = now()->subMonths($month)->subDays(rand(1, 10));
 
-            if ($to->lte($from)) {
-                $from = $to->copy()->subDays(5);
-            }
-
-            $statuses = [
-                ...array_fill(0, $completedCount, OrderStatus::Completed),
-                ...array_fill(0, $cancelledCount, OrderStatus::Cancelled),
-            ];
-
-            foreach ($statuses as $status) {
-                // Rút 1 tỉ lệ 0..1 rồi nhân với độ dài khoảng thời gian (không dùng dateTimeBetween):
-                // khoảng thời gian thay đổi theo ngày chạy lệnh, nhưng thứ tự các đơn thì luôn giữ nguyên
-                $placedAt = $from->copy()->addSeconds((int) (fake()->randomFloat(6, 0, 1) * $from->diffInSeconds($to)));
-
-                $this->createOrder(fake()->randomElement($otherCustomers), $placedAt, $status);
+                $this->createOrder($customers->random(), $status, $placedAt);
             }
         }
-
-        // Số lượt đã dùng của mỗi mã = số đơn KHÔNG bị hủy có áp mã đó
-        foreach ($this->coupons as $coupon) {
-            $coupon->used_count = $coupon->orders()->where('status', '!=', OrderStatus::Cancelled)->count();
-            $coupon->save();
-        }
-
-        $this->command?->info('Đã tạo '.Order::count().' đơn hàng mẫu.');
-    }
-
-    private function createOrder(
-        User $customer,
-        CarbonInterface $placedAt,
-        OrderStatus $status,
-        ?PaymentMethod $paymentMethod = null,
-    ): void {
-        $paymentMethod ??= fake()->boolean(65) ? PaymentMethod::Cod : PaymentMethod::BankTransfer;
-        $lines = $this->pickOrderLines($placedAt);
-        $subtotal = array_sum(array_map(fn (array $line): int => $line['price'] * $line['quantity'], $lines));
-
-        // Khoảng 30% đơn có dùng mã giảm giá, và chỉ chọn mã mà đơn đủ giá trị tối thiểu
-        $eligibleCoupons = $this->coupons->filter(fn (Coupon $coupon): bool => $subtotal >= $coupon->min_order);
-        $coupon = $eligibleCoupons->isNotEmpty() && fake()->boolean(30)
-            ? fake()->randomElement($eligibleCoupons->all())
-            : null;
-        $discount = $coupon?->calculateDiscount($subtotal) ?? 0;
-
-        // Cùng quy tắc với OrderService: miễn phí giao hàng khi tiền hàng sau giảm từ 499.000₫
-        $shippingFee = ($subtotal - $discount) >= config('shop.free_ship_threshold') ? 0 : config('shop.shipping_fee');
-
-        // Lần cập nhật cuối: đơn hoàn thành sau 2–5 ngày, các trạng thái khác sau vài giờ
-        $lastUpdatedAt = match ($status) {
-            OrderStatus::Pending => $placedAt,
-            OrderStatus::Completed => $placedAt->copy()->addDays(fake()->numberBetween(2, 5)),
-            default => $placedAt->copy()->addHours(fake()->numberBetween(1, 20)),
-        };
-
-        if ($lastUpdatedAt->isFuture()) {
-            $lastUpdatedAt = now();
-        }
-
-        $order = Order::forceCreate([
-            'user_id' => $customer->id,
-            'code' => Order::generateCode($placedAt),
-            'receiver_name' => $customer->name,
-            'phone' => $customer->phone,
-            'address' => $customer->address,
-            'note' => fake()->boolean(25) ? fake()->randomElement(self::NOTES) : null,
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'shipping_fee' => $shippingFee,
-            'total' => $subtotal - $discount + $shippingFee,
-            'coupon_id' => $coupon?->id,
-            'payment_method' => $paymentMethod,
-            // Chuyển khoản thì admin xác nhận đã nhận tiền trước khi giao; COD thu tiền lúc giao xong
-            'is_paid' => match ($status) {
-                OrderStatus::Completed => true,
-                OrderStatus::Confirmed, OrderStatus::Shipping => $paymentMethod === PaymentMethod::BankTransfer,
-                default => false,
-            },
-            'status' => $status,
-            'cancelled_reason' => $status === OrderStatus::Cancelled ? fake()->randomElement(self::CANCEL_REASONS) : null,
-            'created_at' => $placedAt,
-            'updated_at' => $lastUpdatedAt,
-        ]);
-
-        $order->items()->createMany($lines);
     }
 
     /**
-     * Chọn 1–3 biến thể khác nhau trong các sản phẩm ĐÃ được đăng bán trước lúc đặt đơn.
-     * Sản phẩm nổi bật có trọng số gấp 3 để mục "Bán chạy nhất" có số liệu rõ ràng.
-     *
-     * @return list<array{product_variant_id: int, product_name: string, size: string, color: string, thumbnail: string|null, price: int, quantity: int}>
+     * Tạo 1 đơn gồm 1 đến 3 biến thể ngẫu nhiên, tính tiền giống OrderService (chưa dùng mã giảm giá).
      */
-    private function pickOrderLines(CarbonInterface $placedAt): array
+    private function createOrder(User $customer, string $status, Carbon $placedAt): void
     {
-        $weightedPool = [];
+        // Chỉ chọn sản phẩm đã được đăng bán trước ngày đặt đơn
+        $productIds = Product::where('created_at', '<', $placedAt)->pluck('id');
+        $variants = ProductVariant::with('product')
+            ->whereIn('product_id', $productIds)
+            ->inRandomOrder()
+            ->take(rand(1, 3))
+            ->get();
 
-        foreach ($this->variants as $variant) {
-            if ($variant->product->created_at->gt($placedAt)) {
-                continue;
-            }
-
-            $weight = $variant->product->is_featured ? 3 : 1;
-
-            for ($i = 0; $i < $weight; $i++) {
-                $weightedPool[] = $variant;
-            }
+        if ($variants->isEmpty()) {
+            return;
         }
 
-        $lineCount = fake()->randomElement([1, 1, 2, 2, 2, 3]);
         $lines = [];
+        $subtotal = 0;
 
-        while (count($lines) < $lineCount) {
-            /** @var ProductVariant $variant */
-            $variant = fake()->randomElement($weightedPool);
+        foreach ($variants as $variant) {
+            $quantity = rand(1, 2);
+            $price = $variant->product->finalPrice();
+            $subtotal = $subtotal + $price * $quantity;
 
-            // Dùng id làm key để không chọn trùng một biến thể trong cùng đơn
-            $lines[$variant->id] = [
+            // Chép tên, size, màu, ảnh, giá lúc đặt hàng vào dòng đơn (snapshot), giống OrderService
+            $lines[] = [
                 'product_variant_id' => $variant->id,
-                // Snapshot: chép tên, size, màu, ảnh, giá tại thời điểm đặt hàng
                 'product_name' => $variant->product->name,
                 'size' => $variant->size,
                 'color' => $variant->color,
                 'thumbnail' => $variant->product->thumbnail,
-                'price' => $variant->product->final_price,
-                'quantity' => fake()->randomElement([1, 1, 1, 2]),
+                'price' => $price,
+                'quantity' => $quantity,
             ];
         }
 
-        return array_values($lines);
+        if ($subtotal >= config('shop.free_ship_threshold')) {
+            $shippingFee = 0;
+        } else {
+            $shippingFee = config('shop.shipping_fee');
+        }
+
+        // Khoảng 2 phần 3 số đơn trả tiền mặt khi nhận hàng, còn lại chuyển khoản
+        $paymentMethod = rand(1, 3) <= 2 ? 'cod' : 'bank_transfer';
+
+        $order = new Order([
+            'user_id' => $customer->id,
+            'code' => Order::generateCode(),
+            'receiver_name' => $customer->name,
+            'phone' => $customer->phone,
+            'address' => $customer->address,
+            'subtotal' => $subtotal,
+            'discount' => 0,
+            'shipping_fee' => $shippingFee,
+            'total' => $subtotal + $shippingFee,
+            'payment_method' => $paymentMethod,
+        ]);
+
+        // status, is_paid, cancelled_reason, created_at không nằm trong $fillable nên gán trực tiếp
+        $order->status = $status;
+
+        if ($status === 'completed') {
+            $order->is_paid = true;
+        } elseif ($paymentMethod === 'bank_transfer' && ($status === 'confirmed' || $status === 'shipping')) {
+            // Chuyển khoản: quản trị viên xác nhận đã nhận tiền rồi mới giao hàng
+            $order->is_paid = true;
+        }
+
+        if ($status === 'cancelled') {
+            $order->cancelled_reason = self::CANCEL_REASONS[array_rand(self::CANCEL_REASONS)];
+        }
+
+        $order->created_at = $placedAt;
+        $order->updated_at = $placedAt;
+        $order->save();
+
+        foreach ($lines as $line) {
+            $line['order_id'] = $order->id;
+            OrderItem::create($line);
+        }
     }
 }

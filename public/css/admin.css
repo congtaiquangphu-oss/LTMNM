@@ -734,10 +734,6 @@ a.admin-code:hover {
     gap: .6rem;
 }
 
-.admin-form__alert {
-    margin-bottom: 1.25rem;
-}
-
 @media (min-width: 1200px) {
     .admin-form {
         grid-template-columns: minmax(0, 1fr) 320px;
@@ -800,32 +796,58 @@ a.admin-code:hover {
     color: var(--ink);
 }
 
+/* Khung biến thể ở trang sửa sản phẩm: bảng biến thể, mỗi dòng có ô sửa tồn kho; bên dưới là form thêm biến thể */
+.variant-manager {
+    margin-top: 1.5rem;
+}
+
 .variant-table {
-    min-width: 720px;
+    min-width: 560px;
 }
 
 .variant-table td {
-    vertical-align: top;
+    vertical-align: middle;
 }
 
-.variant-table .form-control-sm,
-.variant-table .form-select-sm {
+.variant-stock-form {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.variant-stock-form .form-control-sm {
+    width: 96px;
     min-height: 38px;
     font-size: 14px;
 }
 
-.variant-table .form-control-color {
-    width: 48px;
-    min-height: 38px;
-    padding: .25rem;
+.variant-add-form {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
 }
 
-.variant-table .field__error {
-    margin-top: .3rem;
-    font-size: 12px;
+.variant-add-form__title {
+    margin: 0 0 1rem;
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
 }
 
-/* Quản lý ảnh: ảnh đứng đầu (first-child) là ảnh đại diện, CSS tự gắn nhãn nên JS chỉ cần đổi thứ tự */
+.variant-add-form__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.variant-add-form .form-control-color {
+    width: 64px;
+    min-height: 48px;
+    padding: .3rem;
+}
+
+/* Quản lý ảnh: ảnh đứng đầu (first-child) là ảnh đại diện, CSS tự gắn nhãn "Ảnh đại diện" cho ảnh đó */
 .image-manager {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -871,41 +893,39 @@ a.admin-code:hover {
 
 .image-manager__tools {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: .25rem;
 }
 
-.upload-preview {
+/* ---------- Sao lưu dữ liệu (GĐ8) ---------- */
+.backup-actions {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.backup-actions .admin-card {
+    margin: 0;
+}
+
+.backup-upload {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: .75rem;
-    margin: .75rem 0 0;
-    padding: 0;
-    list-style: none;
 }
 
-.upload-preview li {
-    display: grid;
-    gap: .25rem;
-    width: 96px;
-    font-size: 11px;
-    color: var(--muted-strong);
-    overflow-wrap: anywhere;
+.backup-upload .form-control {
+    flex: 1 1 240px;
 }
 
-.upload-preview img {
-    width: 96px;
-    height: 128px;
-    object-fit: cover;
-    background: var(--blush-100);
+.backup-warning {
+    margin: 1.5rem 0;
 }
 
-.upload-preview li.is-too-big {
-    color: var(--rose-ink);
-}
-
-.upload-preview li.is-too-big img {
-    outline: 2px solid var(--rose-ink);
+@media (min-width: 992px) {
+    .backup-actions {
+        grid-template-columns: 1fr 1fr;
+    }
 }
 
 /* ---------- Đơn hàng, khách hàng, liên hệ ---------- */

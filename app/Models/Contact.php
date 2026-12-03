@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Database\Factories\ContactFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -34,8 +33,11 @@ class Contact extends Model
         ];
     }
 
-    public function scopeUnread(Builder $query): void
+    /**
+     * Số tin nhắn chưa đọc, hiện cạnh mục "Liên hệ" ở menu quản trị.
+     */
+    public static function unreadCount(): int
     {
-        $query->where('is_read', false);
+        return self::where('is_read', false)->count();
     }
 }

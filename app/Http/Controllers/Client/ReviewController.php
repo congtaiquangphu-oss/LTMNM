@@ -10,18 +10,20 @@ use Illuminate\Http\RedirectResponse;
 
 /**
  * Viết và sửa đánh giá sản phẩm. · [TV3]
- * Quyền do ReviewPolicy kiểm tra ở route, nên tới được đây là khách đã đủ điều kiện.
  */
 class ReviewController extends Controller
 {
     public function store(ReviewRequest $request, Product $product): RedirectResponse
     {
-        // createOrFirst: lỡ gửi form 2 lần cùng lúc thì lần sau gặp ràng buộc unique(user_id, product_id)
-        // và lấy lại đánh giá vừa tạo, không báo lỗi 500
-        $request->user()->reviews()->createOrFirst(
-            ['product_id' => $product->id],
-            $request->validated(),
-        );
+        // ReviewPolicy::create: đã nhận hàng (có đơn hoàn thành chứa sản phẩm) và chưa đánh giá sản phẩm này
+        abort_unless($request->user()->can('create', [Review::class, $product]), 403);
+
+        Review::create([
+            'user_id' => $request->user()->id,
+            'product_id' => $product->id,
+            'rating' => $request->input('rating'),
+            'comment' => $request->input('comment'),
+        ]);
 
         return redirect()->to(route('products.show', $product).'#reviews')
             ->with('success', 'Cảm ơn bạn đã đánh giá! Chia sẻ của bạn giúp các cô gái khác chọn đồ dễ hơn.');
@@ -29,8 +31,13 @@ class ReviewController extends Controller
 
     public function update(ReviewRequest $request, Review $review): RedirectResponse
     {
-        $review->update($request->validated());
-        $review->load('product');
+        // ReviewPolicy::update: chỉ sửa được đánh giá của chính mình
+        abort_unless($request->user()->can('update', $review), 403);
+
+        $review->update([
+            'rating' => $request->input('rating'),
+            'comment' => $request->input('comment'),
+        ]);
 
         return redirect()->to(route('products.show', $review->product).'#reviews')
             ->with('success', 'Đã cập nhật đánh giá của bạn.');

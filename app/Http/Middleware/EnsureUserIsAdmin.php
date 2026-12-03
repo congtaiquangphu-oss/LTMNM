@@ -16,7 +16,9 @@ class EnsureUserIsAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user()?->isAdmin()) {
+        $user = $request->user();
+
+        if ($user === null || ! $user->isAdmin()) {
             // 403 Forbidden: đã biết bạn là ai nhưng bạn không có quyền, khác 401 là chưa đăng nhập
             abort(Response::HTTP_FORBIDDEN, 'Khu vực này chỉ dành cho quản trị viên.');
         }

@@ -11,36 +11,42 @@ use Illuminate\View\View;
 
 /**
  * Đăng nhập, đăng xuất. · [TV1]
+ * Route POST /dang-nhap có middleware throttle:5,1,dang-nhap: mỗi máy chỉ gửi form đăng nhập 5 lần mỗi phút,
+ * quá số lần thì nhận trang lỗi 429. Nhờ vậy kẻ xấu không thể thử mật khẩu liên tục.
  */
 class LoginController extends Controller
 {
-    public function create(Request $request): View
+    public function create(): View
     {
-        // GĐ4 · TV3: /dang-nhap?redirect=/san-pham/dam-lua (khách bấm trái tim hay "viết đánh giá" khi chưa đăng nhập).
-        // Ghi vào url.intended để đăng nhập xong redirect()->intended() đưa khách về đúng trang đang xem.
-        // Chỉ nhận đường dẫn nội bộ bắt đầu bằng "/" (không nhận "//" hay "http"), chặn lỗi open redirect:
-        // kẻ xấu không thể gửi link đăng nhập Bloomie thật mà đăng nhập xong lại chuyển sang trang giả mạo.
-        $redirect = $request->query('redirect');
-
-        if (is_string($redirect) && str_starts_with($redirect, '/') && ! str_starts_with($redirect, '//')) {
-            $request->session()->put('url.intended', url($redirect));
-        }
-
         return view('auth.login');
     }
 
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        // Auth::attempt tự băm mật khẩu vừa nhập rồi so với chuỗi bcrypt trong CSDL.
+        // Tham số thứ 2 là ô "Ghi nhớ đăng nhập": true thì đóng trình duyệt mở lại vẫn còn đăng nhập
+        if (! Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
+            return back()->withErrors(['email' => __('auth.failed')])->onlyInput('email', 'remember');
+        }
+
+        // Tài khoản bị quản trị viên khóa: đăng xuất ngay và báo lý do
+        if (! $request->user()->is_active) {
+            Auth::logout();
+
+            return back()->withErrors(['email' => __('auth.inactive')])->onlyInput('email', 'remember');
+        }
 
         // Cấp session ID mới ngay sau khi đăng nhập. Nếu kẻ xấu đã cài sẵn một session ID cho nạn nhân
         // (tấn công session fixation) thì ID đó trở nên vô dụng.
-        // Auth::attempt() của Laravel 13 cũng tự làm việc này bên trong (SessionGuard::updateSession);
-        // vẫn gọi tường minh ở đây để người đọc code thấy rõ biện pháp bảo mật, không phụ thuộc chi tiết của framework. · GĐ6
         $request->session()->regenerate();
 
         $user = $request->user();
-        $defaultPage = $user->isAdmin() ? route('admin.dashboard') : route('home');
+
+        if ($user->isAdmin()) {
+            $defaultPage = route('admin.dashboard');
+        } else {
+            $defaultPage = route('home');
+        }
 
         // intended(): quay lại trang khách định vào trước khi bị bắt đăng nhập (VD /thanh-toan)
         return redirect()->intended($defaultPage)

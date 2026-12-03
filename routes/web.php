@@ -14,7 +14,6 @@ use App\Http\Controllers\Client\ProductController;
 use App\Http\Controllers\Client\ReviewController;
 use App\Http\Controllers\Client\SearchController;
 use App\Http\Controllers\Client\WishlistController;
-use App\Models\Review;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -40,38 +39,32 @@ Route::get('/gioi-thieu', [PageController::class, 'about'])->name('pages.about')
 Route::get('/huong-dan-chon-size', [PageController::class, 'sizeGuide'])->name('pages.size-guide');
 
 Route::get('/lien-he', [ContactController::class, 'create'])->name('contact.create');
-// throttle:5,1 = mỗi IP gửi tối đa 5 lần/phút, quá thì nhận trang lỗi 429 (chống spam)
-Route::post('/lien-he', [ContactController::class, 'store'])->middleware('throttle:5,1')->name('contact.store');
+// throttle:5,1,lien-he = mỗi IP gửi tối đa 5 lần/phút, quá thì nhận trang lỗi 429 (chống spam).
+// Tham số thứ 3 là tên bộ đếm riêng của route. Thiếu tên này thì mọi route có throttle dùng CHUNG một bộ đếm
+// theo IP: khách gõ vài chữ vào ô tìm kiếm là đã bị tính vào lượt đăng nhập, gửi liên hệ
+Route::post('/lien-he', [ContactController::class, 'store'])->middleware('throttle:5,1,lien-he')->name('contact.store');
 
-// ---------------------------------------------------------------- API nội bộ trả JSON (gọi bằng fetch)
-// Nằm trong web.php để dùng chung session (giỏ hàng, đăng nhập) với trang web; tiền tố /api giúp
-// bootstrap/app.php trả lỗi dạng JSON cho các đường dẫn này
-Route::prefix('api')->name('api.')->group(function () {
-    Route::get('/san-pham/loc', [ProductController::class, 'filter'])->name('products.filter');
-    Route::get('/san-pham/{product:slug}/xem-nhanh', [ProductController::class, 'quickView'])->name('products.quick-view');
-    Route::get('/tim-kiem/goi-y', [SearchController::class, 'suggest'])->middleware('throttle:60,1')->name('search.suggest');
+// API trả JSON cho ô gợi ý tìm kiếm trên header (search.js gọi bằng fetch mỗi lần khách gõ).
+// throttle:60,1,tim-kiem = mỗi IP gọi tối đa 60 lần/phút
+Route::get('/api/tim-kiem/goi-y', [SearchController::class, 'suggest'])->middleware('throttle:60,1,tim-kiem')->name('api.search.suggest');
 
-    // Giỏ hàng · GĐ4 · TV3. {variant} là id biến thể, nhận cả id của biến thể vừa bị xóa để bỏ khỏi giỏ.
-    // block(): khóa session trong lúc xử lý. Khách bấm "thêm vào giỏ" 2 sản phẩm thật nhanh thì 2 request
-    // chạy LẦN LƯỢT, request sau đọc giỏ đã có món trước; không có block() request sau ghi đè làm mất 1 món.
-    Route::get('/gio-hang', [CartController::class, 'show'])->name('cart.show');
-    Route::post('/gio-hang', [CartController::class, 'store'])->block()->name('cart.store');
-    Route::patch('/gio-hang/{variant}', [CartController::class, 'update'])->whereNumber('variant')->block()->name('cart.update');
-    Route::delete('/gio-hang/{variant}', [CartController::class, 'destroy'])->whereNumber('variant')->block()->name('cart.destroy');
-    // throttle:10,1 chặn dò mã giảm giá bằng cách thử liên tục hàng nghìn mã
-    Route::post('/ma-giam-gia', [CartController::class, 'applyCoupon'])->middleware('throttle:10,1')->block()->name('coupon.apply');
-    Route::delete('/ma-giam-gia', [CartController::class, 'removeCoupon'])->block()->name('coupon.remove');
-
-    Route::post('/yeu-thich/{product}', [WishlistController::class, 'toggle'])->middleware('auth')->name('wishlist.toggle');
-});
-
+// ---------------------------------------------------------------- Giỏ hàng · GĐ4 · TV3
+// Giỏ lưu trong session. Mỗi thao tác là một form gửi lên rồi quay lại trang trước kèm thông báo.
+// {variant} là id biến thể; whereNumber('variant') để /gio-hang/ma-giam-gia không bị hiểu nhầm là {variant}
 Route::get('/gio-hang', [CartController::class, 'index'])->name('cart.index');
+Route::post('/gio-hang', [CartController::class, 'store'])->name('cart.store');
+Route::patch('/gio-hang/{variant}', [CartController::class, 'update'])->whereNumber('variant')->name('cart.update');
+Route::delete('/gio-hang/{variant}', [CartController::class, 'destroy'])->whereNumber('variant')->name('cart.destroy');
+// throttle:10,1,ma-giam-gia chặn dò mã giảm giá bằng cách thử liên tục hàng nghìn mã
+Route::post('/gio-hang/ma-giam-gia', [CartController::class, 'applyCoupon'])->middleware('throttle:10,1,ma-giam-gia')->name('coupon.apply');
+Route::delete('/gio-hang/ma-giam-gia', [CartController::class, 'removeCoupon'])->name('coupon.remove');
 
 // ---------------------------------------------------------------- Xác thực
 // guest: người ĐÃ đăng nhập mở các trang này sẽ bị đưa về trang chủ
 Route::middleware('guest')->group(function () {
     Route::get('/dang-nhap', [LoginController::class, 'create'])->name('login');
-    Route::post('/dang-nhap', [LoginController::class, 'store'])->name('login.store');
+    // throttle:5,1,dang-nhap = mỗi máy gửi form đăng nhập tối đa 5 lần/phút, quá thì nhận trang lỗi 429 (chống dò mật khẩu)
+    Route::post('/dang-nhap', [LoginController::class, 'store'])->middleware('throttle:5,1,dang-nhap')->name('login.store');
     Route::get('/dang-ky', [RegisterController::class, 'create'])->name('register');
     Route::post('/dang-ky', [RegisterController::class, 'store'])->name('register.store');
 });
@@ -89,34 +82,24 @@ Route::middleware('auth')->group(function () {
     // ------------------------------------------------------------ Mua hàng · GĐ4 · TV3
     // Chưa đăng nhập mà vào /thanh-toan thì về /dang-nhap, đăng nhập xong tự quay lại đây (redirect()->intended)
     Route::get('/thanh-toan', [CheckoutController::class, 'index'])->name('checkout.index');
-    // block(): bấm "Đặt hàng" 2 lần (hoặc 2 tab cùng lúc) thì lần sau chờ lần trước xong, đọc giỏ đã trống
-    // và báo lỗi, không tạo 2 đơn trùng nhau
-    Route::post('/thanh-toan', [CheckoutController::class, 'store'])->block()->name('checkout.store');
+    // Nút "Đặt hàng" tự khóa ngay khi bấm (xem client/checkout/index) để khách không gửi form 2 lần
+    Route::post('/thanh-toan', [CheckoutController::class, 'store'])->name('checkout.store');
 
     // {order:code}: tìm đơn theo mã (BL261015K7Q2M) thay vì id 1, 2, 3 để người khác không đoán được số đơn.
-    // can('view', 'order'): OrderPolicy kiểm tra đúng chủ đơn, đổi mã trên URL thành đơn người khác thì nhận 403
-    Route::get('/dat-hang-thanh-cong/{order:code}', [CheckoutController::class, 'success'])
-        ->can('view', 'order')
-        ->name('checkout.success');
+    // Quyền xem, hủy (đúng chủ đơn) do controller kiểm tra bằng OrderPolicy, sai thì nhận lỗi 403
+    Route::get('/dat-hang-thanh-cong/{order:code}', [CheckoutController::class, 'success'])->name('checkout.success');
 
     Route::get('/tai-khoan/don-hang', [OrderController::class, 'index'])->name('account.orders.index');
-    Route::get('/tai-khoan/don-hang/{order:code}', [OrderController::class, 'show'])
-        ->can('view', 'order')
-        ->name('account.orders.show');
-    Route::post('/tai-khoan/don-hang/{order:code}/huy', [OrderController::class, 'cancel'])
-        ->can('cancel', 'order')
-        ->block()
-        ->name('account.orders.cancel');
+    Route::get('/tai-khoan/don-hang/{order:code}', [OrderController::class, 'show'])->name('account.orders.show');
+    Route::post('/tai-khoan/don-hang/{order:code}/huy', [OrderController::class, 'cancel'])->name('account.orders.cancel');
 
     Route::get('/yeu-thich', [WishlistController::class, 'index'])->name('wishlist.index');
+    // Bấm nút yêu thích: đã thích thì bỏ, chưa thích thì thêm. {product} là id sản phẩm
+    Route::post('/yeu-thich/{product}', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
 
-    // [Review::class, 'product']: gọi ReviewPolicy::create($user, $product) với $product lấy từ URL
-    Route::post('/san-pham/{product:slug}/danh-gia', [ReviewController::class, 'store'])
-        ->can('create', [Review::class, 'product'])
-        ->name('reviews.store');
-    Route::put('/danh-gia/{review}', [ReviewController::class, 'update'])
-        ->can('update', 'review')
-        ->name('reviews.update');
+    // Quyền viết, sửa đánh giá do ReviewController kiểm tra bằng ReviewPolicy
+    Route::post('/san-pham/{product:slug}/danh-gia', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::put('/danh-gia/{review}', [ReviewController::class, 'update'])->name('reviews.update');
 });
 
 // ---------------------------------------------------------------- Quản trị · GĐ5 · TV4
@@ -135,6 +118,11 @@ Route::prefix('admin')
         Route::delete('products/images/{image}', [Admin\ProductController::class, 'destroyImage'])->name('products.images.destroy');
         Route::resource('products', Admin\ProductController::class)->except('show');
 
+        // Biến thể quản lý ngay ở trang sửa sản phẩm: thêm, sửa tồn kho, xóa
+        Route::post('products/{product}/variants', [Admin\ProductVariantController::class, 'store'])->name('products.variants.store');
+        Route::patch('variants/{variant}', [Admin\ProductVariantController::class, 'update'])->name('variants.update');
+        Route::delete('variants/{variant}', [Admin\ProductVariantController::class, 'destroy'])->name('variants.destroy');
+
         Route::get('orders/{order}/in', [Admin\OrderController::class, 'print'])->name('orders.print');
         Route::patch('orders/{order}/status', [Admin\OrderController::class, 'updateStatus'])->name('orders.status');
         Route::patch('orders/{order}/paid', [Admin\OrderController::class, 'markPaid'])->name('orders.paid');
@@ -150,14 +138,20 @@ Route::prefix('admin')
 
         Route::patch('contacts/{contact}/read', [Admin\ContactController::class, 'markRead'])->name('contacts.read');
         Route::resource('contacts', Admin\ContactController::class)->only(['index', 'show', 'destroy']);
+
+        // Sao lưu và phục hồi dữ liệu · GĐ8 · TV4.
+        // where('file', ...): {file} chỉ nhận tên gồm chữ, số, dấu - và _ với đuôi .sql, nên không thể chứa ../
+        // để đọc hay xóa file nằm ngoài thư mục sao lưu (giống cách ràng buộc tham số route của Lab 7)
+        Route::get('sao-luu', [Admin\BackupController::class, 'index'])->name('backups.index');
+        Route::post('sao-luu', [Admin\BackupController::class, 'store'])->name('backups.store');
+        Route::post('sao-luu/tai-len', [Admin\BackupController::class, 'upload'])->name('backups.upload');
+        Route::get('sao-luu/{file}', [Admin\BackupController::class, 'download'])
+            ->where('file', '[A-Za-z0-9_-]+\.sql')
+            ->name('backups.download');
+        Route::post('sao-luu/{file}/phuc-hoi', [Admin\BackupController::class, 'restore'])
+            ->where('file', '[A-Za-z0-9_-]+\.sql')
+            ->name('backups.restore');
+        Route::delete('sao-luu/{file}', [Admin\BackupController::class, 'destroy'])
+            ->where('file', '[A-Za-z0-9_-]+\.sql')
+            ->name('backups.destroy');
     });
-
-// ---------------------------------------------------------------- Chỉ có khi APP_ENV=local
-// Không tồn tại trên môi trường thật, dùng để cả nhóm xem và chụp ảnh giao diện cho báo cáo
-if (app()->isLocal()) {
-    Route::view('/design-system', 'client.design-system')->name('design-system');
-
-    Route::get('/xem-trang-loi/{code}', fn (string $code) => abort((int) $code))
-        ->whereIn('code', ['403', '404', '419', '429', '500'])
-        ->name('error-preview');
-}

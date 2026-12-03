@@ -5,77 +5,37 @@ namespace Database\Factories;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<ProductVariant>
  */
 class ProductVariantFactory extends Factory
 {
-    /**
-     * @var array<string, string>
-     */
-    private const COLORS = [
+    private const COLOR_HEX = [
         'Trắng' => '#FFFFFF',
-        'Kem' => '#F3E9DC',
-        'Be' => '#E3D3BC',
         'Hồng phấn' => '#F6CFDD',
         'Đen' => '#1F1A1C',
-        'Xanh baby' => '#BFD7EA',
-        'Xanh sage' => '#A9C2AB',
-        'Tím lavender' => '#CDB9E0',
+        'Be' => '#E3D3BC',
     ];
 
-    /**
-     * Mỗi lần gọi lấy một tổ hợp size + màu CHƯA dùng (fake()->unique()), để tạo nhiều biến thể
-     * cho cùng 1 sản phẩm trong test không vi phạm ràng buộc unique(product_id, size, color).
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
-        [$size, $color] = fake()->unique()->randomElement($this->sizeColorCombinations());
+        // unique(): Faker không trả lại cặp size và màu đã lấy, vì bảng có ràng buộc unique(product_id, size, color)
+        $sizeAndColor = fake()->unique()->randomElement([
+            'S|Trắng', 'S|Hồng phấn', 'S|Đen', 'S|Be',
+            'M|Trắng', 'M|Hồng phấn', 'M|Đen', 'M|Be',
+            'L|Trắng', 'L|Hồng phấn', 'L|Đen', 'L|Be',
+            'XL|Trắng', 'XL|Hồng phấn', 'XL|Đen', 'XL|Be',
+        ]);
+        [$size, $color] = explode('|', $sizeAndColor);
 
         return [
             'product_id' => Product::factory(),
             'size' => $size,
             'color' => $color,
-            'color_hex' => self::COLORS[$color],
-            'sku' => 'SKU-'.Str::upper(fake()->unique()->bothify('??####')),
+            'color_hex' => self::COLOR_HEX[$color],
+            'sku' => 'SKU-'.fake()->unique()->numberBetween(100000, 999999),
             'stock' => fake()->numberBetween(5, 30),
         ];
-    }
-
-    public function outOfStock(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'stock' => 0,
-        ]);
-    }
-
-    /**
-     * Còn ít hàng, mặc định 3 sản phẩm.
-     */
-    public function lowStock(int $stock = 3): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'stock' => $stock,
-        ]);
-    }
-
-    /**
-     * @return list<array{0: string, 1: string}>
-     */
-    private function sizeColorCombinations(): array
-    {
-        $combinations = [];
-
-        foreach (['S', 'M', 'L', 'XL'] as $size) {
-            foreach (array_keys(self::COLORS) as $color) {
-                $combinations[] = [$size, $color];
-            }
-        }
-
-        return $combinations;
     }
 }

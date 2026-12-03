@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('product_variants', function (Blueprint $table) {
             $table->id();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
-            $table->enum('size', ['S', 'M', 'L', 'XL', 'Free']);
+            $table->enum('size', ['S', 'M', 'L', 'XL', 'Free', '36', '37', '38', '39']);
             $table->string('color', 50);
             $table->string('color_hex', 7)->default('#CCCCCC');
             $table->string('sku', 50)->unique()->comment('Mã kho, VD BL001-M-HONGPHAN');

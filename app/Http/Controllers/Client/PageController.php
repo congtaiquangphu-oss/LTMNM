@@ -19,8 +19,6 @@ class PageController extends Controller
 
     public function sizeGuide(): View
     {
-        return view('client.pages.size-guide', [
-            'sizeChart' => config('shop.size_chart'),
-        ]);
+        return view('client.pages.size-guide');
     }
 }

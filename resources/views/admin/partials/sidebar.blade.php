@@ -1,6 +1,12 @@
 {{--
     Sidebar quản trị. offcanvas-lg: màn hình lớn hiện cố định bên trái, màn hình nhỏ thành menu trượt. · [TV4]
 --}}
+@php
+    // Số nhỏ cạnh mục menu: đơn chờ xác nhận, tin liên hệ chưa đọc (2 câu COUNT, xem Order::pendingCount, Contact::unreadCount)
+    $pendingOrdersCount = \App\Models\Order::pendingCount();
+    $unreadContactsCount = \App\Models\Contact::unreadCount();
+@endphp
+
 <aside class="admin-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="adminSidebar" aria-labelledby="adminSidebarLabel">
     <div class="admin-sidebar__head">
         <a href="{{ route('admin.dashboard') }}" class="site-logo" id="adminSidebarLabel">Bloomie</a>
@@ -44,6 +50,11 @@
             @if ($unreadContactsCount > 0)
                 <span class="admin-nav__count" title="Tin chưa đọc">{{ $unreadContactsCount }}</span>
             @endif
+        </a>
+
+        <p class="admin-nav__group">Hệ thống</p>
+        <a href="{{ route('admin.backups.index') }}" class="admin-nav__link {{ active_class('admin.backups.*') }}">
+            <i class="bi bi-database-down" aria-hidden="true"></i> Sao lưu dữ liệu
         </a>
     </nav>
 

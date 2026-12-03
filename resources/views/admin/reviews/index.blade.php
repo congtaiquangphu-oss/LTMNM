@@ -14,7 +14,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-visibility" class="visually-hidden">Trạng thái</label>
-            <select id="filter-visibility" name="visibility" class="form-select" data-auto-submit>
+            <select id="filter-visibility" name="visibility" class="form-select" onchange="this.form.submit()">
                 <option value="">Đang hiện và đã ẩn</option>
                 <option value="visible" @selected(($filters['visibility'] ?? '') === 'visible')>Đang hiện</option>
                 <option value="hidden" @selected(($filters['visibility'] ?? '') === 'hidden')>Đã ẩn</option>
@@ -22,7 +22,7 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-rating" class="visually-hidden">Số sao</label>
-            <select id="filter-rating" name="rating" class="form-select" data-auto-submit>
+            <select id="filter-rating" name="rating" class="form-select" onchange="this.form.submit()">
                 <option value="">Mọi số sao</option>
                 @for ($star = 5; $star >= 1; $star--)
                     <option value="{{ $star }}" @selected((string) ($filters['rating'] ?? '') === (string) $star)>{{ $star }} sao</option>

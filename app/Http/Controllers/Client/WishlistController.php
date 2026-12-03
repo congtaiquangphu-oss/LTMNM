@@ -4,42 +4,58 @@ namespace App\Http\Controllers\Client;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Services\ProductCatalogService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
- * Sản phẩm yêu thích (bảng trung gian wishlists, quan hệ nhiều - nhiều User ↔ Product). · [TV3]
- * Cần đăng nhập: khách vãng lai bấm trái tim nhận lỗi 401, wishlist.js đưa tới trang đăng nhập.
+ * Sản phẩm yêu thích, lưu trong bảng trung gian wishlists (user_id, product_id, created_at). · [TV3]
+ * Cần đăng nhập (middleware auth ở route).
  */
 class WishlistController extends Controller
 {
     public function index(Request $request): View
     {
-        $products = $request->user()->wishlistProducts()
-            ->active()
-            // Nạp sẵn ảnh và biến thể cho <x-product-card>: không phát sinh truy vấn theo từng thẻ (N+1)
-            ->with(ProductCatalogService::CARD_RELATIONS)
-            ->orderByPivot('created_at', 'desc')
+        // JOIN bảng wishlists để lấy sản phẩm khách đã thích, sản phẩm mới thích xếp trước.
+        // with('variants'): nạp sẵn biến thể cho <x-product-card>, tránh mỗi thẻ tự truy vấn thêm
+        $products = Product::join('wishlists', 'wishlists.product_id', '=', 'products.id')
+            ->where('wishlists.user_id', $request->user()->id)
+            ->where('products.is_active', true)
+            ->select('products.*')
+            ->with('variants')
+            ->orderByDesc('wishlists.created_at')
             ->paginate(12);
 
         return view('client.wishlist.index', ['products' => $products]);
     }
 
-    public function toggle(Request $request, Product $product): JsonResponse
+    public function toggle(Request $request, Product $product): RedirectResponse
     {
         abort_unless($product->is_active, 404);
 
-        // toggle(): đã có dòng (user_id, product_id) thì xóa, chưa có thì thêm, trả về id đã thêm và đã xóa
-        $changes = $request->user()->wishlistProducts()->toggle($product->id);
-        $isActive = $changes['attached'] !== [];
+        $userId = $request->user()->id;
+        $alreadyLiked = DB::table('wishlists')
+            ->where('user_id', $userId)
+            ->where('product_id', $product->id)
+            ->exists();
 
-        return response()->json([
-            'active' => $isActive,
-            'message' => $isActive
-                ? "Đã thêm {$product->name} vào danh sách yêu thích."
-                : "Đã bỏ {$product->name} khỏi danh sách yêu thích.",
+        // Đã thích thì bỏ, chưa thích thì thêm
+        if ($alreadyLiked) {
+            DB::table('wishlists')
+                ->where('user_id', $userId)
+                ->where('product_id', $product->id)
+                ->delete();
+
+            return back()->with('success', "Đã bỏ {$product->name} khỏi danh sách yêu thích.");
+        }
+
+        DB::table('wishlists')->insert([
+            'user_id' => $userId,
+            'product_id' => $product->id,
+            'created_at' => now(),
         ]);
+
+        return back()->with('success', "Đã thêm {$product->name} vào danh sách yêu thích.");
     }
 }

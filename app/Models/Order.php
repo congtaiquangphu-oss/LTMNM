@@ -2,20 +2,65 @@
 
 namespace App\Models;
 
-use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
-use Carbon\CarbonInterface;
 use Database\Factories\OrderFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
     use HasFactory;
+
+    /**
+     * Trạng thái đơn. Khóa là chuỗi lưu trong cột orders.status, mỗi trạng thái có nhãn tiếng Việt,
+     * class CSS của badge (màu định nghĩa trong app.css, trang quản trị cũng nạp file này) và icon Bootstrap Icons cho timeline.
+     */
+    public const STATUSES = [
+        'pending' => ['label' => 'Chờ xác nhận', 'badge' => 'status-pending', 'icon' => 'bi-hourglass-split'],
+        'confirmed' => ['label' => 'Đã xác nhận', 'badge' => 'status-confirmed', 'icon' => 'bi-clipboard-check'],
+        'shipping' => ['label' => 'Đang giao', 'badge' => 'status-shipping', 'icon' => 'bi-truck'],
+        'completed' => ['label' => 'Hoàn thành', 'badge' => 'status-completed', 'icon' => 'bi-bag-check'],
+        'cancelled' => ['label' => 'Đã hủy', 'badge' => 'status-cancelled', 'icon' => 'bi-x-circle'],
+    ];
+
+    /**
+     * Các bước của luồng chuẩn theo thứ tự, dùng để vẽ timeline ở trang chi tiết đơn.
+     */
+    public const FLOW = ['pending', 'confirmed', 'shipping', 'completed'];
+
+    /**
+     * Trạng thái được phép chuyển tới từ mỗi trạng thái.
+     * Luồng chuẩn: pending, confirmed, shipping, completed. Chỉ hủy được khi hàng chưa rời kho.
+     * completed và cancelled là trạng thái cuối nên không đi tiếp được nữa.
+     */
+    public const NEXT_STATUSES = [
+        'pending' => ['confirmed', 'cancelled'],
+        'confirmed' => ['shipping', 'cancelled'],
+        'shipping' => ['completed'],
+        'completed' => [],
+        'cancelled' => [],
+    ];
+
+    /**
+     * Phương thức thanh toán, khóa là chuỗi lưu trong cột orders.payment_method.
+     */
+    public const PAYMENT_METHODS = [
+        'cod' => [
+            'label' => 'Thanh toán khi nhận hàng (COD)',
+            'short' => 'COD',
+            'icon' => 'bi-cash-coin',
+            'description' => 'Kiểm tra hàng rồi trả tiền mặt cho shipper.',
+        ],
+        'bank_transfer' => [
+            'label' => 'Chuyển khoản ngân hàng (VietQR)',
+            'short' => 'Chuyển khoản',
+            'icon' => 'bi-qr-code',
+            'description' => 'Quét mã VietQR ở bước sau, số tiền và nội dung chuyển khoản đã điền sẵn.',
+        ],
+    ];
 
     /**
      * Không có status, is_paid, cancelled_reason: các cột trạng thái chỉ được đổi bởi code
@@ -41,7 +86,7 @@ class Order extends Model
 
     /**
      * Giống giá trị mặc định trong migration, để đơn vừa create() (chưa đọc lại từ CSDL)
-     * cũng có ngay $order->status = Pending thay vì null.
+     * cũng có ngay $order->status = 'pending' thay vì null.
      *
      * @var array<string, mixed>
      */
@@ -56,13 +101,13 @@ class Order extends Model
     protected function casts(): array
     {
         return [
+            // Ép kiểu số để OrderPolicy so sánh user_id === id người đăng nhập chính xác
+            'user_id' => 'integer',
             'subtotal' => 'integer',
             'discount' => 'integer',
             'shipping_fee' => 'integer',
             'total' => 'integer',
-            'payment_method' => PaymentMethod::class,
             'is_paid' => 'boolean',
-            'status' => OrderStatus::class,
         ];
     }
 
@@ -82,33 +127,75 @@ class Order extends Model
     }
 
     /**
-     * Đơn hoàn thành, nguồn duy nhất để tính doanh thu: Order::completed()->sum('total').
+     * Nhãn tiếng Việt của trạng thái hiện tại, VD "Chờ xác nhận".
      */
-    public function scopeCompleted(Builder $query): void
+    public function statusLabel(): string
     {
-        $query->where('status', OrderStatus::Completed);
+        return self::STATUSES[$this->status]['label'];
     }
 
     /**
-     * Sinh mã đơn dạng BL + yymmdd + 5 ký tự ngẫu nhiên, VD BL261014K7Q2M.
-     *
-     * Bảng ký tự bỏ O, 0, I, 1 để khách đọc mã qua điện thoại không bị nhầm.
+     * Nhãn đầy đủ của phương thức thanh toán, VD "Thanh toán khi nhận hàng (COD)".
+     */
+    public function paymentLabel(): string
+    {
+        return self::PAYMENT_METHODS[$this->payment_method]['label'];
+    }
+
+    /**
+     * Kiểm tra luồng ở phía SERVER: OrderService gọi hàm này trước khi lưu,
+     * nên dù ai đó sửa HTML để gửi trạng thái sai luồng thì vẫn bị chặn.
+     */
+    public function canChangeTo(string $status): bool
+    {
+        return in_array($status, self::NEXT_STATUSES[$this->status], true);
+    }
+
+    /**
+     * Đơn cần khách chuyển khoản: chọn chuyển khoản, chưa thanh toán, đơn chưa hủy và chưa hoàn thành.
+     * Chỉ khi đó trang đặt hàng thành công và trang chi tiết đơn mới hiện mã VietQR.
+     */
+    public function needsTransfer(): bool
+    {
+        return $this->payment_method === 'bank_transfer'
+            && ! $this->is_paid
+            && $this->status !== 'cancelled'
+            && $this->status !== 'completed';
+    }
+
+    /**
+     * Link ảnh mã VietQR đã điền sẵn số tiền và nội dung chuyển khoản (chính là mã đơn), khách chỉ việc quét.
+     * Ảnh do img.vietqr.io tạo nên không phải cài thư viện; ngân hàng, số tài khoản lấy từ config/shop.php.
+     * VD https://img.vietqr.io/image/MB-0000000000-compact2.png?amount=579000&addInfo=BL261016K7Q2M&accountName=...
+     */
+    public function qrUrl(): string
+    {
+        return 'https://img.vietqr.io/image/'
+            .config('shop.bank.id').'-'.config('shop.bank.account').'-'.config('shop.bank.qr_template').'.png'
+            .'?amount='.$this->total
+            .'&addInfo='.$this->code
+            // rawurlencode: tên chủ tài khoản có khoảng trắng, phải mã hóa thành %20 mới đặt được vào URL
+            .'&accountName='.rawurlencode(config('shop.bank.name'));
+    }
+
+    /**
+     * Số đơn đang chờ xác nhận, hiện cạnh mục "Đơn hàng" ở menu quản trị.
+     */
+    public static function pendingCount(): int
+    {
+        return self::where('status', 'pending')->count();
+    }
+
+    /**
+     * Sinh mã đơn dạng BL + năm tháng ngày + 5 ký tự ngẫu nhiên, VD BL261016K7Q2M.
      * Dùng mã này (thay vì id 1, 2, 3...) trên URL để người khác không đoán được số đơn.
      */
-    public static function generateCode(?CarbonInterface $date = null): string
+    public static function generateCode(): string
     {
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        $prefix = 'BL'.($date ?? now())->format('ymd');
-
+        // Lặp lại trong trường hợp rất hiếm mã vừa sinh đã có trong CSDL
         do {
-            $suffix = '';
-
-            for ($i = 0; $i < 5; $i++) {
-                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-            }
-
-            $code = $prefix.$suffix;
-        } while (static::query()->where('code', $code)->exists());
+            $code = 'BL'.date('ymd').strtoupper(Str::random(5));
+        } while (self::where('code', $code)->exists());
 
         return $code;
     }

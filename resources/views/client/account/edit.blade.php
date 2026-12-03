@@ -1,6 +1,6 @@
 {{--
     Hồ sơ cá nhân + đổi mật khẩu · [TV1]
-    Hai form trên cùng một trang nên form mật khẩu dùng túi lỗi riêng "updatePassword" (bag="updatePassword").
+    Hai form trên cùng một trang nhưng tên các ô khác nhau, nên lỗi của form nào hiện đúng dưới ô của form đó.
 --}}
 @extends('layouts.app')
 
@@ -11,14 +11,13 @@
     <section class="page-section container-bloom">
         <header class="page-header">
             <p class="eyebrow">Tài khoản</p>
-            <h1 class="page-title" data-split="load">Hồ sơ <em>của tôi</em></h1>
+            <h1 class="page-title">Hồ sơ <em>của tôi</em></h1>
         </header>
 
         <div class="account-layout">
             @include('partials.account-nav')
 
             <div class="account-content">
-                {{-- Form chức năng hiện ngay, không chờ cuộn tới: hiệu ứng chỉ dùng cho nội dung trưng bày --}}
                 <div class="bloom-card">
                     <h2 class="card-title">Thông tin cá nhân</h2>
                     <p class="card-subtitle">Họ tên, số điện thoại và địa chỉ được điền sẵn khi bạn thanh toán.</p>
@@ -47,10 +46,10 @@
                         @method('PUT')
 
                         <div class="form-grid__full">
-                            <x-input name="current_password" type="password" label="Mật khẩu hiện tại" bag="updatePassword" required autocomplete="current-password" />
+                            <x-input name="current_password" type="password" label="Mật khẩu hiện tại" required autocomplete="current-password" />
                         </div>
-                        <x-input name="password" type="password" label="Mật khẩu mới" bag="updatePassword" required autocomplete="new-password" />
-                        <x-input name="password_confirmation" type="password" label="Nhập lại mật khẩu mới" bag="updatePassword" required autocomplete="new-password" />
+                        <x-input name="password" type="password" label="Mật khẩu mới" required autocomplete="new-password" />
+                        <x-input name="password_confirmation" type="password" label="Nhập lại mật khẩu mới" required autocomplete="new-password" />
 
                         <div class="form-grid__actions">
                             <button type="submit" class="btn-bloom btn-bloom--outline">Đổi mật khẩu</button>

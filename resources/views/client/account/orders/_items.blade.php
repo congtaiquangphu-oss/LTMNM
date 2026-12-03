@@ -4,20 +4,28 @@
     Tùy chọn: $reviewedProductIds (mảng id) khi đơn đã hoàn thành, để hiện nút "Viết đánh giá" / "Sửa đánh giá".
 --}}
 @php
-    $reviewedProductIds ??= null;
-    $canReview = is_array($reviewedProductIds) && $order->status === \App\Enums\OrderStatus::Completed;
+    $reviewedProductIds = $reviewedProductIds ?? null;
+    $canReview = is_array($reviewedProductIds) && $order->status === 'completed';
 @endphp
 
 <ul class="order-items">
     @foreach ($order->items as $item)
         @php
             // Sản phẩm còn bán thì tên có link; biến thể hoặc sản phẩm đã bị xóa/ẩn thì chỉ hiện chữ
-            $product = $item->relationLoaded('variant') ? $item->variant?->product : null;
-            $productUrl = $product?->is_active ? route('products.show', $product) : null;
+            $product = null;
+            $productUrl = null;
+
+            if ($item->relationLoaded('variant') && $item->variant !== null) {
+                $product = $item->variant->product;
+            }
+
+            if ($product !== null && $product->is_active) {
+                $productUrl = route('products.show', $product);
+            }
         @endphp
 
         <li class="order-item">
-            <img src="{{ $item->thumbnail_url }}" alt="{{ $item->product_name }}" width="72" height="96" loading="lazy" class="order-item__image">
+            <img src="{{ $item->thumbnailUrl() }}" alt="{{ $item->product_name }}" width="72" height="96" loading="lazy" class="order-item__image">
 
             <div class="order-item__body">
                 <p class="order-item__name">
@@ -42,7 +50,7 @@
                 @endif
             </div>
 
-            <strong class="order-item__total">{{ format_vnd($item->line_total) }}</strong>
+            <strong class="order-item__total">{{ format_vnd($item->lineTotal()) }}</strong>
         </li>
     @endforeach
 </ul>

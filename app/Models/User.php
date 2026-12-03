@@ -2,11 +2,8 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -51,7 +48,6 @@ class User extends Authenticatable
         return [
             // Gán $user->password = '12345678' thì Laravel tự băm bằng bcrypt trước khi lưu
             'password' => 'hashed',
-            'role' => UserRole::class,
             'is_active' => 'boolean',
         ];
     }
@@ -67,23 +63,10 @@ class User extends Authenticatable
     }
 
     /**
-     * Sản phẩm yêu thích: quan hệ nhiều - nhiều qua bảng trung gian wishlists.
+     * Cột users.role chỉ có 2 giá trị: 'customer' (mặc định khi đăng ký) và 'admin'.
      */
-    public function wishlistProducts(): BelongsToMany
-    {
-        return $this->belongsToMany(Product::class, 'wishlists')->withPivot('created_at');
-    }
-
     public function isAdmin(): bool
     {
-        return $this->role === UserRole::Admin;
-    }
-
-    /**
-     * Chỉ lấy tài khoản khách hàng: User::customers()->count().
-     */
-    public function scopeCustomers(Builder $query): void
-    {
-        $query->where('role', UserRole::Customer);
+        return $this->role === 'admin';
     }
 }

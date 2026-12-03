@@ -1,7 +1,7 @@
 {{--
     Form danh mục, dùng chung cho trang thêm và sửa · [TV4]
     Biến: $category (model, mới hoặc đang sửa), $parents (danh mục gốc để chọn làm cha).
-    enctype multipart/form-data: bắt buộc để trình duyệt gửi được file ảnh.
+    enctype multipart/form-data: bắt buộc để trình duyệt gửi được file ảnh; ảnh lưu vào public/uploads/categories.
 --}}
 @php($isEditing = $category->exists)
 
@@ -16,8 +16,7 @@
             <h2 class="admin-card__title">Thông tin danh mục</h2>
 
             <div class="form-grid">
-                <x-input name="name" label="Tên danh mục" :value="$category->name" required maxlength="100" />
-                <x-input name="slug" label="Đường dẫn (slug)" :value="$category->slug" maxlength="120" help="Để trống thì tự tạo từ tên, VD “Áo sơ mi” thành ao-so-mi." />
+                <x-input name="name" label="Tên danh mục" :value="$category->name" required maxlength="100" help="Đường dẫn tự tạo từ tên, VD “Áo sơ mi” thành ao-so-mi." />
 
                 <div class="field">
                     <label for="field-parent_id" class="form-label">Danh mục cha</label>
@@ -42,11 +41,11 @@
     <aside class="admin-form__side">
         <section class="admin-card admin-form__section">
             <h2 class="admin-card__title">Ảnh danh mục</h2>
-            <img src="{{ $category->image_url }}" alt="" class="admin-preview" width="300" height="375" data-image-preview>
+            <img src="{{ $category->imageUrl() }}" alt="" class="admin-preview" width="300" height="375">
 
             <div class="field">
                 <label for="field-image" class="form-label">Chọn ảnh mới</label>
-                <input type="file" id="field-image" name="image" accept=".jpg,.jpeg,.png,.webp" @class(['form-control', 'is-invalid' => $errors->has('image')]) data-image-input>
+                <input type="file" id="field-image" name="image" accept=".jpg,.jpeg,.png,.webp" @class(['form-control', 'is-invalid' => $errors->has('image')])>
                 @error('image')
                     <p class="field__error">{{ $message }}</p>
                 @else

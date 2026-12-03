@@ -1,7 +1,7 @@
 {{--
     Chi tiết đơn /tai-khoan/don-hang/{mã đơn} · [TV3]
     Timeline trạng thái, mã VietQR (đơn chuyển khoản chưa thanh toán), sản phẩm, tiền, người nhận,
-    form hủy đơn (chỉ hiện khi OrderPolicy::cancel cho phép: đúng chủ đơn và đơn còn "Chờ xác nhận").
+    form hủy đơn có 1 ô lý do (chỉ hiện khi OrderPolicy::cancel cho phép: đúng chủ đơn và đơn còn "Chờ xác nhận").
 --}}
 @extends('layouts.app')
 
@@ -18,7 +18,7 @@
             <p class="eyebrow">
                 <a href="{{ route('account.orders.index') }}" class="order-back"><i class="bi bi-arrow-left" aria-hidden="true"></i> Đơn hàng của tôi</a>
             </p>
-            <h1 class="page-title" data-split="load">Đơn <em>{{ $order->code }}</em></h1>
+            <h1 class="page-title">Đơn <em>{{ $order->code }}</em></h1>
         </header>
 
         <div class="account-layout">
@@ -36,7 +36,7 @@
 
                     @include('client.account.orders._timeline', ['order' => $order])
 
-                    @if ($order->status === \App\Enums\OrderStatus::Confirmed)
+                    @if ($order->status === 'confirmed')
                         <p class="order-detail__hint">
                             <i class="bi bi-telephone" aria-hidden="true"></i>
                             Đơn đã được xác nhận nên không tự hủy được nữa. Cần đổi thông tin, bạn gọi hotline {{ config('shop.hotline') }} nhé.
@@ -44,8 +44,8 @@
                     @endif
                 </section>
 
-                @if ($qrUrl)
-                    @include('client.checkout._vietqr', ['order' => $order, 'qrUrl' => $qrUrl, 'bank' => $bank])
+                @if ($order->needsTransfer())
+                    @include('client.checkout._vietqr', ['order' => $order])
                 @endif
 
                 <section class="bloom-card" aria-labelledby="orderItemsTitle">
@@ -74,8 +74,8 @@
                         <div>
                             <dt>Thanh toán</dt>
                             <dd>
-                                {{ $order->payment_method->label() }}
-                                @if ($order->payment_method === \App\Enums\PaymentMethod::BankTransfer)
+                                {{ $order->paymentLabel() }}
+                                @if ($order->payment_method === 'bank_transfer')
                                     · <strong class="{{ $order->is_paid ? 'text-paid' : 'text-unpaid' }}">{{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}</strong>
                                 @endif
                             </dd>
@@ -88,28 +88,11 @@
                         <h2 class="card-title" id="orderCancelTitle">Hủy đơn hàng</h2>
                         <p class="card-subtitle">Đơn đang chờ xác nhận nên bạn tự hủy được. Sản phẩm trong đơn sẽ được hoàn lại kho ngay.</p>
 
-                        {{-- data-confirm: app.js hỏi lại bằng hộp xác nhận trước khi gửi --}}
-                        <form method="POST" action="{{ route('account.orders.cancel', $order) }}" class="cancel-form" data-confirm="Hủy đơn {{ $order->code }}? Thao tác này không hoàn tác được." data-confirm-title="Hủy đơn hàng" data-confirm-button="Hủy đơn" novalidate>
+                        {{-- onsubmit: trình duyệt hỏi lại, bấm Cancel thì confirm() trả về false và form không được gửi --}}
+                        <form method="POST" action="{{ route('account.orders.cancel', $order) }}" class="cancel-form" onsubmit="return confirm('Hủy đơn {{ $order->code }}? Thao tác này không hoàn tác được.')" novalidate>
                             @csrf
 
-                            <fieldset class="cancel-reasons">
-                                <legend class="form-label">Lý do hủy <span class="field__required" aria-hidden="true">*</span></legend>
-                                @foreach ($cancelReasons as $value => $label)
-                                    <label class="cancel-reasons__option">
-                                        <input type="radio" name="cancelled_reason" value="{{ $value }}" @checked(old('cancelled_reason') === $value)>
-                                        <span>{{ $label }}</span>
-                                    </label>
-                                @endforeach
-                                <label class="cancel-reasons__option">
-                                    <input type="radio" name="cancelled_reason" value="{{ \App\Http\Requests\Client\CancelOrderRequest::OTHER }}" @checked(old('cancelled_reason') === \App\Http\Requests\Client\CancelOrderRequest::OTHER)>
-                                    <span>Lý do khác</span>
-                                </label>
-                                @error('cancelled_reason')
-                                    <p class="field__error">{{ $message }}</p>
-                                @enderror
-                            </fieldset>
-
-                            <x-input name="cancelled_reason_detail" type="textarea" label="Ghi rõ thêm (bắt buộc nếu chọn Lý do khác)" rows="2" maxlength="200" />
+                            <x-input name="cancelled_reason" type="textarea" label="Lý do hủy" rows="2" maxlength="255" required placeholder="VD Muốn đổi sang size khác, đặt nhầm sản phẩm..." />
 
                             <button type="submit" class="btn-bloom btn-bloom--outline">Hủy đơn hàng</button>
                         </form>

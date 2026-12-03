@@ -4,11 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -18,27 +15,30 @@ class ContactController extends Controller
 {
     public function index(Request $request): View
     {
-        $filters = Validator::make($request->query(), [
-            'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(['unread', 'read'])],
-        ])->valid();
+        // Đọc bộ lọc trên URL; $filters chỉ giữ bộ lọc hợp lệ để view chọn sẵn
+        $filters = [];
+        $query = Contact::query();
 
-        $contacts = Contact::query()
-            ->when($filters['q'] ?? null, function (Builder $query, string $keyword): void {
-                $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword).'%';
-                $query->where(fn (Builder $inner) => $inner
-                    ->where('name', 'like', $pattern)
-                    ->orWhere('email', 'like', $pattern)
-                    ->orWhere('message', 'like', $pattern));
-            })
-            ->when(($filters['status'] ?? null) === 'unread', fn (Builder $query) => $query->where('is_read', false))
-            ->when(($filters['status'] ?? null) === 'read', fn (Builder $query) => $query->where('is_read', true))
-            // Tin chưa đọc lên đầu, sau đó tới tin mới nhất
-            ->orderBy('is_read')
-            ->latest()
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $keyword = $request->query('q');
+
+        if (is_string($keyword)) {
+            $filters['q'] = $keyword;
+            $pattern = '%'.$keyword.'%';
+            $query->whereRaw('(name LIKE ? OR email LIKE ? OR message LIKE ?)', [$pattern, $pattern, $pattern]);
+        }
+
+        $status = $request->query('status');
+
+        if ($status === 'unread') {
+            $filters['status'] = $status;
+            $query->where('is_read', false);
+        } elseif ($status === 'read') {
+            $filters['status'] = $status;
+            $query->where('is_read', true);
+        }
+
+        // Tin chưa đọc (is_read = 0) lên đầu, sau đó tới tin mới nhất
+        $contacts = $query->orderBy('is_read')->latest()->orderByDesc('id')->paginate(15)->withQueryString();
 
         return view('admin.contacts.index', ['contacts' => $contacts, 'filters' => $filters]);
     }

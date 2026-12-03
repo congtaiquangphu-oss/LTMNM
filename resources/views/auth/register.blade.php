@@ -8,7 +8,7 @@
 
 @section('content')
     <section class="auth-split">
-        <div class="auth-split__media" data-reveal="image">
+        <div class="auth-split__media">
             <img src="{{ brand_image('images/auth/register.jpg', 'bloomie-register', 900, 1200) }}" alt="Bộ sưu tập Bloomie với gam màu kem và hồng phấn" width="900" height="1200">
             <blockquote class="auth-split__quote">
                 <p>“Thành viên mới giảm 10% cho đơn đầu tiên.”</p>
@@ -19,7 +19,7 @@
         <div class="auth-split__panel">
             <div class="auth-card">
                 <p class="eyebrow">Thành viên Bloomie</p>
-                <h1 class="auth-card__title" data-split="load">Tạo <em>tài khoản</em></h1>
+                <h1 class="auth-card__title">Tạo <em>tài khoản</em></h1>
                 <p class="auth-card__lead">Chỉ mất một phút để lưu địa chỉ giao hàng, theo dõi đơn và nhận ưu đãi riêng.</p>
 
                 <form method="POST" action="{{ route('register.store') }}" class="auth-form" novalidate>

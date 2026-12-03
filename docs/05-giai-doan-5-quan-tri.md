@@ -1,5 +1,10 @@
 # Giai đoạn 5 – Quản trị
 
+> **Tài liệu lịch sử.** File này ghi lại cách làm ở giai đoạn trên, trước khi đồ án được đơn giản hóa ở Giai đoạn 8 (16/10/2026).
+> Nhiều kỹ thuật nhắc tới bên dưới đã bỏ hoặc được viết lại ở mức kiến thức đã học (Lab 1 đến Lab 7). Code hiện tại xem
+> [docs/08](08-doc-hieu-tong-quan.md) tới [docs/11](11-doc-hieu-file-giao-dien.md); danh sách thay đổi và lý do xem
+> [docs/12](12-giai-doan-8-don-gian-hoa.md).
+
 > Trang Tổng quan có thống kê và biểu đồ, CRUD danh mục, sản phẩm (ảnh, biến thể), mã giảm giá; quản lý đơn hàng
 > theo đúng luồng trạng thái kèm in hóa đơn; khách hàng, đánh giá, liên hệ. Người phụ trách chính: **TV4**.
 > Kiểm chứng bằng 87 test PHPUnit mới; toàn bộ dự án 162/162 test đạt; đã chạy thật trên Chrome và MySQL (mục 7).

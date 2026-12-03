@@ -2,11 +2,10 @@
 
 namespace App\Http\Requests\Client;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Đổi số lượng một dòng trong giỏ. Muốn bỏ hẳn dòng thì gọi route xóa, không gửi số lượng 0. · [TV3]
+ * Đổi số lượng một dòng trong giỏ. Muốn bỏ hẳn dòng thì bấm nút xóa, không gửi số lượng 0. · [TV3]
  */
 class UpdateCartItemRequest extends FormRequest
 {
@@ -15,19 +14,13 @@ class UpdateCartItemRequest extends FormRequest
         return true;
     }
 
-    /**
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-            'quantity' => ['required', 'integer', 'min:1', 'max:'.config('shop.max_quantity_per_item')],
+            'quantity' => 'required|integer|min:1|max:'.config('shop.max_quantity_per_item'),
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
     public function messages(): array
     {
         return [

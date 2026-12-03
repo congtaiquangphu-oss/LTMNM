@@ -1,7 +1,6 @@
 {{--
     Trang chi tiết sản phẩm · [TV2]
-    Desktop: cột trái ảnh xếp dọc (rê chuột để phóng to theo vị trí con trỏ), cột phải dính lại khi cuộn (sticky).
-    Điện thoại: ảnh vuốt ngang (scroll-snap), thông tin nằm bên dưới.
+    Cột trái: ảnh lớn và dãy ảnh nhỏ. Cột phải: tên, giá, form chọn phân loại và thêm vào giỏ, thông tin thêm.
 --}}
 @extends('layouts.app')
 
@@ -16,39 +15,19 @@
     $breadcrumb[$product->category->name] = route('categories.show', $product->category->slug);
     $breadcrumb[$product->name] = null;
 
-    // Dữ liệu cấu trúc schema.org/Product: Google có thể hiện giá, tình trạng còn hàng, số sao ngay trong kết quả tìm kiếm
-    $productJsonLd = array_filter([
-        '@context' => 'https://schema.org',
-        '@type' => 'Product',
-        'name' => $product->name,
-        'image' => $product->images->map(fn ($image) => $image->url)->all(),
-        'description' => $metaDescription,
-        'sku' => $product->variants->first()?->sku,
-        'brand' => ['@type' => 'Brand', 'name' => config('shop.name')],
-        'offers' => [
-            '@type' => 'Offer',
-            'url' => route('products.show', $product),
-            'priceCurrency' => 'VND',
-            'price' => $product->final_price,
-            'availability' => $product->isInStock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        ],
-        'aggregateRating' => $reviewSummary['total'] > 0 ? [
-            '@type' => 'AggregateRating',
-            'ratingValue' => $reviewSummary['average'],
-            'reviewCount' => $reviewSummary['total'],
-        ] : null,
-    ]);
+    // Ảnh lớn ban đầu là ảnh đầu tiên; sản phẩm chưa có ảnh nào thì dùng ảnh đại diện
+    if ($product->images->isNotEmpty()) {
+        $mainImageUrl = $product->images->first()->url();
+    } else {
+        $mainImageUrl = $product->thumbnailUrl();
+    }
 @endphp
 
 @section('title', $product->name)
 @section('meta_description', $metaDescription)
-@section('og_type', 'product')
-@section('og_image', $product->thumbnail_url)
 
-@push('meta')
-    <meta property="product:price:amount" content="{{ $product->final_price }}">
-    <meta property="product:price:currency" content="VND">
-    <script type="application/ld+json">@json($productJsonLd)</script>
+@push('scripts')
+    <script src="{{ versioned_asset('js/cart.js') }}"></script>
 @endpush
 
 @section('content')
@@ -56,18 +35,16 @@
         <x-breadcrumb :items="$breadcrumb" />
 
         <div class="product-detail__layout">
-            <div class="product-gallery" data-gallery>
-                <div class="product-gallery__track" data-gallery-track>
-                    @foreach ($product->images as $image)
-                        <figure class="product-gallery__item" data-zoom>
-                            <img src="{{ $image->url }}" alt="{{ $product->name }}, ảnh {{ $loop->iteration }}" width="600" height="800" @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif>
-                        </figure>
-                    @endforeach
-                </div>
+            {{-- Bấm ảnh nhỏ thì đổi ảnh lớn bằng onclick, giống bài đổi ảnh của Lab 3 --}}
+            <div class="product-gallery">
+                <img src="{{ $mainImageUrl }}" alt="{{ $product->name }}" id="mainImage" class="product-gallery__main" width="600" height="800" fetchpriority="high">
+
                 @if ($product->images->count() > 1)
-                    <div class="product-gallery__dots" data-gallery-dots aria-hidden="true">
+                    <div class="product-gallery__thumbs">
                         @foreach ($product->images as $image)
-                            <span class="{{ $loop->first ? 'is-active' : '' }}"></span>
+                            <button type="button" class="product-gallery__thumb" onclick="document.getElementById('mainImage').src = '{{ $image->url() }}'" aria-label="Xem ảnh {{ $loop->iteration }}">
+                                <img src="{{ $image->url() }}" alt="" width="120" height="160" loading="lazy">
+                            </button>
                         @endforeach
                     </div>
                 @endif
@@ -143,7 +120,7 @@
     {{-- Đánh giá: điểm trung bình, phân bố số sao, 6 đánh giá mới nhất --}}
     <section id="reviews" class="section container-bloom product-reviews" aria-labelledby="reviewsTitle">
         <div class="section-head">
-            <h2 id="reviewsTitle" class="section-head__title" data-split>Đánh giá <em>từ khách hàng</em></h2>
+            <h2 id="reviewsTitle" class="section-head__title">Đánh giá <em>từ khách hàng</em></h2>
         </div>
 
         @if ($reviewSummary['total'] > 0)
@@ -163,8 +140,8 @@
                     </ul>
                 </div>
 
-                <ul class="review-list" data-reveal-stagger>
-                    @foreach ($product->visibleReviews as $review)
+                <ul class="review-list">
+                    @foreach ($reviews as $review)
                         <li class="review">
                             <div class="review__head">
                                 <strong>{{ $review->user->name }}</strong>
@@ -185,7 +162,7 @@
             </x-empty-state>
         @endif
 
-        {{-- GĐ4 · TV3: form viết hoặc sửa đánh giá (dữ liệu do View Composer trong AppServiceProvider chuẩn bị) --}}
+        {{-- TV3: form viết hoặc sửa đánh giá ($userReview, $canReview do ProductController::show gửi sang) --}}
         @include('client.products._review-form', ['product' => $product])
     </section>
 
@@ -193,10 +170,10 @@
         <section class="section section--tint" aria-labelledby="relatedTitle">
             <div class="container-bloom">
                 <div class="section-head">
-                    <h2 id="relatedTitle" class="section-head__title" data-split>Có thể bạn <em>cũng thích</em></h2>
+                    <h2 id="relatedTitle" class="section-head__title">Có thể bạn <em>cũng thích</em></h2>
                     <a href="{{ route('categories.show', $product->category->slug) }}" class="link-underline">Xem thêm {{ mb_strtolower($product->category->name) }}</a>
                 </div>
-                <div class="product-grid product-grid--4" data-reveal-stagger>
+                <div class="product-grid product-grid--4">
                     @foreach ($related as $relatedProduct)
                         <x-product-card :product="$relatedProduct" />
                     @endforeach
@@ -208,9 +185,9 @@
     @if ($recentlyViewed->isNotEmpty())
         <section class="section container-bloom" aria-labelledby="recentTitle">
             <div class="section-head">
-                <h2 id="recentTitle" class="section-head__title" data-split>Bạn đã xem <em>gần đây</em></h2>
+                <h2 id="recentTitle" class="section-head__title">Bạn đã xem <em>gần đây</em></h2>
             </div>
-            <div class="product-grid product-grid--4" data-reveal-stagger>
+            <div class="product-grid product-grid--4">
                 @foreach ($recentlyViewed as $viewedProduct)
                     <x-product-card :product="$viewedProduct" />
                 @endforeach

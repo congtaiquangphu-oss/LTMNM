@@ -1,7 +1,8 @@
 # Giai đoạn 1 – Cơ sở dữ liệu
 
-> Migration · Model · Enum · Factory · Seeder. Người phụ trách: **[TV1] – Trưởng nhóm**.
-> Đồng bộ CSDL trên mọi máy bằng một lệnh: `php artisan migrate:fresh --seed` (khoảng 15 giây).
+> Migration · Model · Factory · Seeder · dữ liệu mẫu `database/bloomie.sql`. Người phụ trách: **[TV1] – Trưởng nhóm**.
+> **Cập nhật sau Giai đoạn 8.** Model không còn enum, trait, scope, accessor; dữ liệu mẫu chính thức là file `database/bloomie.sql`,
+> nạp bằng cách Import như bài sao lưu, phục hồi trên lớp. Seeder vẫn giữ, viết lại kiểu Lab 6. Chi tiết thay đổi xem [`docs/12`](12-giai-doan-8-don-gian-hoa.md).
 
 ## 1. Danh sách file
 
@@ -9,13 +10,11 @@
 |---|---|---|
 | `database/migrations/0001_01_01_000000_create_users_table.php` | Sửa bảng users mặc định: thêm phone, address, role, is_active; bỏ email_verified_at | TV1 |
 | `database/migrations/2026_10_14_000001` … `000010` | 10 bảng nghiệp vụ, đánh số theo thứ tự khóa ngoại | TV1 |
-| `app/Models/User, Category, Product, ProductImage, ProductVariant, Coupon, Order, OrderItem, Review, Contact` | Quan hệ, `$fillable`, `casts()`, scope, accessor | TV1 (TV3, TV4 bổ sung method nghiệp vụ ở giai đoạn 4, 5) |
-| `app/Models/Concerns/HasSlug.php` | Trait tự sinh slug duy nhất từ tên | TV1 |
-| `app/Enums/OrderStatus, PaymentMethod, CouponType, UserRole` + `Concerns/HasOptions.php` | Enum có nhãn tiếng Việt, luồng chuyển trạng thái | TV1 |
-| `database/factories/*Factory.php` (10 file) | Dữ liệu giả cho test và seeder, có các state như `admin()`, `onSale()`, `completed()` | TV1 |
-| `database/seeders/*Seeder.php` (9 file) + `Support/SeedImage.php` | Dữ liệu mẫu tiếng Việt, chọn ảnh thật hoặc picsum | TV1 |
-| `app/Providers/AppServiceProvider.php` | Bật cảnh báo N+1 và cảnh báo quên `$fillable` khi phát triển | TV1 |
-| `app/helpers.php` (thêm `image_url()`), `public/images/placeholder.svg` | Đổi đường dẫn ảnh trong CSDL thành URL; ảnh thay thế khi thiếu | TV1 |
+| `app/Models/User, Category, Product, ProductImage, ProductVariant, Coupon, Order, OrderItem, Review, Contact` | Quan hệ `hasMany`, `belongsTo`; `$fillable`; `casts()`; mảng hằng như `Order::STATUSES`; hàm thường như `finalPrice()`, `label()` | TV1 (TV3, TV4 bổ sung hàm nghiệp vụ ở giai đoạn 4, 5) |
+| `database/factories/*Factory.php` (10 file) | Dữ liệu giả cho 8 test và seeder; còn 3 state `UserFactory::admin()`, `OrderFactory::completed()`, `OrderItemFactory::forVariant()` | TV1 |
+| `database/seeders/*Seeder.php` (9 file) | Dữ liệu thử kiểu Lab 6: mảng cố định, vòng lặp, `create()`, `factory()->count()` | TV1 |
+| `database/bloomie.sql` | Dữ liệu mẫu chính thức, xuất bằng `mysqldump`; Import bằng phpMyAdmin, Adminer, HeidiSQL hoặc lệnh `mysql` | TV1 |
+| `app/helpers.php` (`image_url()`), `public/images/placeholder.svg` | Đổi đường dẫn ảnh trong CSDL thành URL; ảnh thay thế khi thiếu | TV1 |
 
 Migration được đổi tên thành số thứ tự `000001` … `000010` vì Laravel chạy migration theo thứ tự tên file: bảng được tham chiếu (categories, products, users) phải tạo trước bảng chứa khóa ngoại (products, order_items…).
 
@@ -33,20 +32,17 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
-Luồng này nằm trong `OrderStatus::nextStatuses()` và được kiểm tra ở server bằng `canTransitionTo()`. Khách chỉ tự hủy được khi đơn còn `pending` (`isCancellableByCustomer()`).
+Luồng này là mảng hằng `Order::NEXT_STATUSES` (mỗi trạng thái kèm danh sách trạng thái được đi tiếp) và được kiểm tra ở server bằng `$order->canChangeTo($status)`, hàm này chỉ gọi `in_array`. Khách chỉ tự hủy được khi đơn còn `pending`: `OrderPolicy::cancel()` và `OrderService::cancel()` cùng kiểm tra điều này.
 
 ## 3. Quan hệ Eloquent
 
 | Model | Phương thức | Loại quan hệ | Ý nghĩa |
 |---|---|---|---|
 | User | `orders()`, `reviews()` | hasMany | Đơn hàng, đánh giá của khách |
-| User | `wishlistProducts()` | belongsToMany qua bảng `wishlists` | Sản phẩm yêu thích |
 | Category | `parent()` / `children()` | belongsTo / hasMany **tự tham chiếu** | Áo > Áo sơ mi |
 | Category | `products()` | hasMany | Sản phẩm trực tiếp của danh mục |
 | Product | `category()` | belongsTo | Danh mục con chứa sản phẩm |
-| Product | `images()`, `variants()`, `reviews()`, `visibleReviews()` | hasMany | Ảnh (đã sắp xếp), biến thể, đánh giá |
-| Product | `wishlistedBy()` | belongsToMany | Những khách đã thả tim |
-| Product | `orderItems()` | **hasManyThrough** qua product_variants | Dòng đơn của sản phẩm, để tính bán chạy |
+| Product | `images()`, `variants()`, `reviews()`, `visibleReviews()` | hasMany | Ảnh theo `sort_order`, biến thể theo size rồi màu, đánh giá, đánh giá đang hiện |
 | ProductImage, ProductVariant | `product()` | belongsTo | |
 | ProductVariant | `orderItems()` | hasMany | |
 | Coupon | `orders()` | hasMany | Đơn đã dùng mã |
@@ -54,9 +50,13 @@ Luồng này nằm trong `OrderStatus::nextStatuses()` và được kiểm tra �
 | OrderItem | `order()`, `variant()` | belongsTo | `variant` có thể null khi biến thể đã bị xóa |
 | Review | `user()`, `product()` | belongsTo | |
 
-**Scope** (điều kiện truy vấn dùng lại): `Product::active()`, `featured()`, `onSale()`, `inCategory($category)` (gồm cả danh mục con); `Category::roots()`, `ordered()`; `ProductVariant::inStock()`, `lowStock()`, `orderBySize()`; `Order::completed()`; `User::customers()`; `Review::visible()`; `Contact::unread()`.
+Bảng `wishlists` không có model: `WishlistController` đọc, ghi bằng `DB::table('wishlists')` với `exists()`, `insert()`, `delete()`; trang `/yeu-thich` lấy danh sách bằng JOIN như Lab 5. Cột `size` kiểu ENUM nên `orderBy('size')` trên MySQL sắp đúng thứ tự khai báo S, M, L, XL, Free.
 
-**Accessor** (thuộc tính tính toán): `$product->final_price`, `is_on_sale`, `discount_percent`, `is_new`, `thumbnail_url`; `$category->image_url`; `$image->url`; `$variant->label` ("M / Hồng phấn"); `$item->line_total`, `thumbnail_url`.
+**Mảng hằng thay cho enum:** `Order::STATUSES` (nhãn, class badge, icon của 5 trạng thái), `Order::FLOW`, `Order::NEXT_STATUSES`, `Order::PAYMENT_METHODS`, `Coupon::TYPES`, `ProductVariant::SIZES`, `ProductVariant::LOW_STOCK_THRESHOLD`, `Product::NEW_ARRIVAL_DAYS`. Cột trong CSDL vẫn lưu chuỗi như `'pending'`, `'cod'`.
+
+**Hàm thường thay cho accessor:** `$product->finalPrice()`, `isOnSale()`, `discountPercent()`, `isNew()`, `isInStock()`, `thumbnailUrl()`; `$category->imageUrl()`, `selfAndChildrenIds()`; `$image->url()`; `$variant->label()` ("M / Hồng phấn"), `isRunningLow()`, `isOutOfStock()`; `$item->lineTotal()`, `thumbnailUrl()`; `$order->statusLabel()`, `paymentLabel()`, `canChangeTo()`, `needsTransfer()`, `qrUrl()`; `$coupon->checkUsable()`, `label()`, `calculateDiscount()`, `hasUsesLeft()`; `$user->isAdmin()`.
+
+**Hàm static dùng chung:** `Category::menu()` (danh mục gốc kèm con cho header, footer, menu điện thoại), `Product::findInOrder($ids)`, `Order::pendingCount()`, `Order::generateCode()`, `Contact::unreadCount()`.
 
 ## 4. Quyết định thiết kế (chuẩn bị vấn đáp)
 
@@ -66,16 +66,18 @@ Luồng này nằm trong `OrderStatus::nextStatuses()` và được kiểm tra �
 4. **Chọn onDelete theo ý nghĩa nghiệp vụ.** `restrict` cho danh mục (còn con, còn sản phẩm) và users có đơn; `cascade` cho ảnh, biến thể, wishlist, đánh giá; `set null` cho coupon của đơn và biến thể của dòng đơn. Tên ràng buộc thật trong CSDL xem ở mục 7.
 5. **Ràng buộc unique kép**: `product_variants(product_id, size, color)`, `reviews(user_id, product_id)`, khóa chính kép `wishlists(user_id, product_id)`. CSDL tự chặn dữ liệu trùng kể cả khi code quên kiểm tra.
 6. **Index theo truy vấn thật**: `products(is_active, created_at)` cho trang danh sách "mới nhất"; `orders(status, created_at)` cho dashboard doanh thu; `reviews(product_id, is_visible)` cho trang chi tiết. Không thêm index đơn lẻ trùng với cột đầu của index ghép.
-7. **Cột trạng thái không nằm trong `$fillable`**: `users.role`, `users.is_active`, `orders.status`, `orders.is_paid`, `coupons.used_count`, `reviews.is_visible`, `contacts.is_read`. Kẻ xấu thêm `<input name="role" value="admin">` vào form đăng ký cũng không thành admin được. Code nghiệp vụ đổi các cột này bằng cách gán trực tiếp, VD `$order->status = OrderStatus::Confirmed`.
-8. **Enum PHP 8.1** cho trạng thái, vai trò, phương thức thanh toán, loại mã. Gõ sai tên thì PHP báo lỗi ngay, nhãn tiếng Việt và luồng chuyển nằm tập trung một chỗ. Trait `HasOptions` dùng chung hàm `options()` cho cả 4 enum.
-9. **Trait `HasSlug`**: slug tự sinh khi lưu nếu để trống, trùng thì thêm `-2`, `-3`. `Str::slug()` bỏ dấu tiếng Việt: "Đầm dự tiệc" → `dam-du-tiec`.
-10. **Mã đơn `BL` + yymmdd + 5 ký tự** (VD `BL261014CP79J`), bỏ các ký tự dễ nhầm O/0, I/1. URL dùng mã này thay cho id 1, 2, 3 nên người khác không đoán được số đơn.
-11. **`Model::preventLazyLoading()`** bật khi phát triển: lặp danh sách mà quên `with()` sẽ báo lỗi `LazyLoadingViolationException` ngay, phát hiện N+1 query trước khi demo. **`preventSilentlyDiscardingAttributes()`**: gán cột ngoài `$fillable` sẽ báo lỗi thay vì âm thầm bỏ qua.
-12. **Seeder dùng `forceCreate()`** (bỏ qua `$fillable`) để ghi được `created_at` theo lịch sử 6 tháng. Chỉ dùng trong seeder vì dữ liệu do nhóm tự viết, không đến từ người dùng.
-13. **`fake()->seed(20261014)`**: máy nào chạy cũng ra cùng khách hàng, tồn kho, đơn hàng, đánh giá; chỉ ngày giờ dịch theo ngày chạy lệnh. Đã kiểm tra bằng cách seed 2 lần và so mã băm dữ liệu.
-14. **Cú pháp model cổ điển**: Laravel 13 có thêm attribute `#[Fillable]`, `#[Scope]`, nhưng nhóm dùng `$fillable`, `scopeActive()` cho khớp giáo trình; hai cách tương đương nhau.
+7. **Cột trạng thái không nằm trong `$fillable`**: `users.role`, `users.is_active`, `orders.status`, `orders.is_paid`, `coupons.used_count`, `reviews.is_visible`, `contacts.is_read`. Kẻ xấu thêm `<input name="role" value="admin">` vào form đăng ký cũng không thành admin được. Code nghiệp vụ đổi các cột này bằng cách gán trực tiếp rồi `save()`, VD `$order->status = 'confirmed';`.
+8. **Mảng hằng trong model thay cho enum PHP.** Nhãn tiếng Việt, màu badge, luồng chuyển trạng thái nằm tập trung trong `Order::STATUSES`, `Order::NEXT_STATUSES`; form dùng `foreach` trên mảng để in `<option>`, Form Request kiểm tra bằng rule chuỗi `in:pending,confirmed,...`. Cách này chỉ cần mảng và `in_array` của PHP cơ bản.
+9. **Slug tạo ở controller quản trị**: hàm `unique_slug()` trong `app/helpers.php` gọi `Str::slug()` để bỏ dấu tiếng Việt, "Đầm dự tiệc" thành `dam-du-tiec`; nếu slug đã có thì thêm số `time()` phía sau. Form Request kiểm tra tên không trùng bằng `unique:products,name`. Factory tự ghép slug cho dữ liệu thử.
+10. **Mã đơn `BL` + yymmdd + 5 ký tự ngẫu nhiên** (VD `BL261016K7Q2M`), tạo bằng `'BL'.date('ymd').strtoupper(Str::random(5))`, lặp lại nếu trùng. URL dùng mã này thay cho id 1, 2, 3 nên người khác không đoán được số đơn.
+11. **Luôn nạp trước quan hệ bằng `with()`** khi lặp danh sách, VD `Product::with(['images', 'variants'])`, để không phát sinh N+1 câu truy vấn. `AppServiceProvider` chỉ còn `Paginator::useBootstrapFive()`.
+12. **Seeder gán cột ngoài `$fillable` trực tiếp rồi `save()`**, VD `$order->status = $status; $order->created_at = $placedAt; $order->save();`, giống cách code nghiệp vụ đổi trạng thái, không dùng `forceCreate()`.
+13. **Dữ liệu chung của nhóm là file `.sql`** chứ không phải lệnh seed: seeder dùng `rand()`, `inRandomOrder()` nên mỗi lần chạy ra số liệu hơi khác; file `bloomie.sql` thì ai Import cũng có cùng sản phẩm, đơn, tồn kho để demo và chụp ảnh.
+14. **Cú pháp model cổ điển**: Laravel 13 có thêm attribute `#[Fillable]`, nhưng nhóm dùng `$fillable`, `casts()` cho khớp giáo trình; hai cách tương đương nhau.
 
 ## 5. Dữ liệu mẫu
+
+Dữ liệu chính thức là `database/bloomie.sql`, cách Import xem [README, mục Cài đặt](../README.md#cài-đặt-trên-laragon). Lệnh `php artisan migrate:fresh --seed` xóa sạch mọi bảng rồi tạo lại bằng seeder, chỉ chạy trên CSDL thử.
 
 | Tài khoản | Email | Mật khẩu | Ghi chú |
 |---|---|---|---|
@@ -83,32 +85,40 @@ Luồng này nằm trong `OrderStatus::nextStatuses()` và được kiểm tra �
 | Khách demo | khach@bloomie.test | 12345678 | Có 5 đơn đủ trạng thái, 5 sản phẩm yêu thích, 2 đánh giá |
 | 9 khách khác | `<tên>.<số>@example.com` | 12345678 | Tên nữ tiếng Việt, địa chỉ 2 cấp sau sáp nhập 2025 |
 
-| Bảng | Số dòng | Ghi chú |
+| Bảng | Số dòng trong `bloomie.sql` | Ghi chú |
 |---|---|---|
+| users | 11 | 1 quản trị, 10 khách hàng |
 | categories | 31 | 8 danh mục gốc, 23 danh mục con |
-| products | 40 | 11 nổi bật, 14 đang giảm giá, 8 hàng mới (tạo trong 20 ngày) |
+| products | 40 | 11 nổi bật, 14 đang giảm giá, 8 hàng mới |
 | product_images | 128 | 4 ảnh cho sản phẩm nổi bật, 2 cho phụ kiện, 3 cho còn lại |
-| product_variants | 286 | 11 biến thể hết hàng, 34 biến thể dưới 5 sản phẩm |
-| coupons | 3 | BLOOMIE10 (10%, tối đa 100.000₫, đơn từ 300.000₫), FREESHIP (30.000₫, đơn từ 199.000₫), SUMMER50K (50.000₫, đơn từ 599.000₫) |
+| product_variants | 286 | 11 biến thể hết hàng, 23 biến thể còn 1 đến 4 cái |
+| coupons | 3 | BLOOMIE10 (10%, tối đa 100.000₫, đơn từ 300.000₫), FREESHIP (30.000₫, đơn từ 199.000₫), SUMMER50K (50.000₫, đơn từ 599.000₫); dùng được tới hết 31/12/2027 |
 | orders | 49 | 4 chờ xác nhận, 2 đã xác nhận, 4 đang giao, 32 hoàn thành, 7 đã hủy |
-| order_items | 87 | Sản phẩm nổi bật được chọn nhiều gấp 3 để mục "Bán chạy" rõ ràng |
+| order_items | 87 | Sản phẩm nổi bật được chọn nhiều hơn để mục "Bán chạy" rõ ràng |
 | reviews | 30 | Chỉ từ đơn hoàn thành; 2 đánh giá spam đang bị ẩn |
-| wishlists | 24 | |
+| wishlists | 23 | |
 | contacts | 6 | 3 đã đọc, 3 chưa đọc |
+| migrations | 13 | Có sẵn nên sau khi Import, `php artisan migrate` báo không còn gì để chạy |
 
-Doanh thu đơn hoàn thành tăng dần qua 6 tháng (khoảng 4 triệu tháng đầu tới hơn 11 triệu tháng hiện tại), mỗi tháng có đúng 1 đơn hủy, để biểu đồ dashboard ở Giai đoạn 5 có số liệu rõ ràng. Khách demo luôn còn 1 đơn hoàn thành chưa đánh giá để trình diễn chức năng viết đánh giá.
+Doanh thu đơn hoàn thành tăng dần qua 6 tháng, mỗi tháng có đúng 1 đơn hủy, để biểu đồ ở trang Tổng quan có số liệu rõ ràng. Khách demo còn 1 đơn hoàn thành chưa đánh giá để trình diễn chức năng viết đánh giá. Ngày trong file cố định theo lúc xuất (16/10/2026); muốn dời ngày cho khớp hôm demo thì chạy các câu `UPDATE ... DATE_ADD(...)` ở [README, mục Tài khoản và dữ liệu mẫu](../README.md#tài-khoản-và-dữ-liệu-mẫu).
+
+**Seeder kiểu Lab 6** chạy theo thứ tự `UserSeeder`, `CategorySeeder`, `ProductSeeder`, `CouponSeeder`, `OrderSeeder`, `ReviewSeeder`, `WishlistSeeder`, `ContactSeeder`:
+
+| Seeder | Cách tạo dữ liệu |
+|---|---|
+| UserSeeder | `User::create()` cho tài khoản quản trị và khách demo, gán `role` rồi `save()`; `User::factory()->count(9)->create()` |
+| CategorySeeder, ProductSeeder, CouponSeeder, ContactSeeder | Mảng cố định viết sẵn tiếng Việt, `foreach` rồi `create()`; ảnh là link picsum cố định theo slug |
+| OrderSeeder | Khách demo 5 đơn đủ trạng thái, 4 đơn mới chưa xử lý, mỗi tháng trong 6 tháng 4 đơn hoàn thành và 1 đơn hủy; tính tiền giống `OrderService` |
+| ReviewSeeder | Chỉ đánh giá sản phẩm trong đơn hoàn thành, mỗi khách 1 lần cho 1 sản phẩm, 2 bình luận spam bị ẩn |
+| WishlistSeeder | `DB::table('wishlists')->insert()`, khách demo 5 sản phẩm, khách khác 0 đến 4 |
+
+Seeder dùng `rand()` nên số đơn, đánh giá, lượt yêu thích mỗi lần chạy hơi khác `bloomie.sql`, VD lần chạy thử ở Giai đoạn 8.9 ra 39 đơn, 27 đánh giá, 31 lượt yêu thích, 131 ảnh.
 
 ## 6. Ảnh mẫu
 
-Seeder ưu tiên ảnh thật trong `public/images/seed/`; thiếu thì dùng `https://picsum.photos/seed/{slug}-{n}/600/800`. Định dạng jpg, jpeg, png hoặc webp; nên dùng ảnh dọc tỉ lệ 3:4.
+Ảnh sản phẩm và danh mục trong dữ liệu mẫu là link tới `https://picsum.photos/seed/{slug}-{n}/600/800`: cùng "seed" thì luôn ra cùng một ảnh nên mọi máy thấy giống nhau, cần có Internet khi demo. Hàm `image_url()` giữ nguyên link bắt đầu bằng `http`, còn đường dẫn khác thì ghép bằng `asset()`.
 
-| Loại | Đặt file tại | Ví dụ |
-|---|---|---|
-| Danh mục | `public/images/seed/categories/{slug}.jpg` | `categories/vay-dam.jpg` |
-| Sản phẩm, đúng từng món | `public/images/seed/products/{slug-san-pham}-1.jpg`, `-2.jpg`… | `products/dam-lua-hai-day-dang-suong-1.jpg` |
-| Sản phẩm, nhanh theo danh mục gốc | `public/images/seed/products/{slug-danh-muc-goc}/*.jpg` | `products/ao/01.jpg`, ảnh chia xoay vòng cho các sản phẩm thuộc "Áo" |
-
-Slug sản phẩm xem bằng lệnh `php artisan tinker --execute 'echo App\Models\Product::pluck("slug")->implode(PHP_EOL);'`. Đặt ảnh xong chạy lại `php artisan migrate:fresh --seed`; dòng thông báo của ProductSeeder cho biết bao nhiêu sản phẩm đã dùng ảnh thật.
+Ảnh quản trị viên tải lên ở trang Sản phẩm, Danh mục được lưu bằng `$file->move(public_path('uploads/...'), $tenFile)` như bài tải file của Lab 1, CSDL lưu đường dẫn dạng `uploads/products/1760600000_ab12cd.jpg`. Thư mục `public/uploads` không đưa lên Git, nên ảnh tự tải lên chỉ có trên máy đã tải.
 
 ## 7. Từ điển dữ liệu
 
@@ -167,7 +177,7 @@ Sinh tự động từ `information_schema` của MySQL sau khi chạy migration
 |---|---|---|---|---|---|---|
 | id | bigint unsigned | Không |  | PK |  |  |
 | product_id | bigint unsigned | Không |  | INDEX | products.id (CASCADE) |  |
-| path | varchar(255) | Không |  |  |  | URL đầy đủ, đường dẫn trong public/ hoặc trong storage/app/public |
+| path | varchar(255) | Không |  |  |  | Link ảnh đầy đủ (ảnh mẫu picsum) hoặc đường dẫn trong public/, VD uploads/products/... |
 | sort_order | int unsigned | Không | 0 |  |  |  |
 
 ### product_variants

@@ -1,33 +1,34 @@
 {{--
     Khung viết / sửa đánh giá cuối trang chi tiết sản phẩm · [TV3]
-    Biến $userReview, $reviewPermission do View Composer trong AppServiceProvider gửi sang (xem chú thích ở đó).
-      - Khách vãng lai: link đăng nhập, đăng nhập xong quay lại đúng khung này.
-      - Đã viết đánh giá: form sửa (PUT /danh-gia/{id}).
-      - Được viết (có đơn hoàn thành chứa sản phẩm): form viết mới (POST /san-pham/{slug}/danh-gia).
-      - Chưa được viết: câu giải thích lấy từ ReviewPolicy::create.
+    Biến do ProductController::show gửi sang:
+      - $userReview: đánh giá khách đã viết cho sản phẩm này (null nếu chưa viết). Có thì hiện form sửa (PUT /danh-gia/{id}).
+      - $canReview: kết quả ReviewPolicy::create, true khi khách có đơn hoàn thành chứa sản phẩm và chưa đánh giá.
+    Khách vãng lai thấy link đăng nhập; khách chưa được viết thấy câu giải thích.
 --}}
 <div class="review-form-box" id="review-form">
     @guest
         <p class="review-form-box__note">
             <i class="bi bi-chat-heart" aria-hidden="true"></i>
             Bạn đã mua sản phẩm này?
-            <a href="{{ route('login', ['redirect' => route('products.show', $product, false).'#review-form']) }}" class="link-underline">Đăng nhập để viết đánh giá</a>
+            <a href="{{ route('login') }}" class="link-underline">Đăng nhập để viết đánh giá</a>
         </p>
     @else
-        @if ($userReview || $reviewPermission?->allowed())
+        @if ($userReview || $canReview)
             <h3 class="review-form-box__title">{{ $userReview ? 'Đánh giá của bạn' : 'Viết đánh giá' }}</h3>
 
             @if ($userReview && ! $userReview->is_visible)
                 <x-alert type="info" class="review-form-box__alert">Đánh giá của bạn đang được Bloomie tạm ẩn để kiểm tra.</x-alert>
             @endif
 
-            <form method="POST" action="{{ $userReview ? route('reviews.update', $userReview) : route('reviews.store', $product) }}" class="review-form" novalidate>
+            {{-- onsubmit: khóa nút gửi ngay khi bấm, lỡ bấm 2 lần cũng chỉ gửi form 1 lần --}}
+            <form method="POST" action="{{ $userReview ? route('reviews.update', $userReview) : route('reviews.store', $product) }}" class="review-form" onsubmit="document.getElementById('reviewSubmitButton').disabled = true" novalidate>
                 @csrf
                 @if ($userReview)
                     @method('PUT')
                 @endif
 
-                @php($currentRating = (int) old('rating', $userReview?->rating))
+                {{-- Số sao đang chọn: số khách vừa gửi (form lỗi), nếu không có thì lấy số sao của đánh giá cũ --}}
+                @php($currentRating = (int) old('rating', $userReview->rating ?? 0))
 
                 {{-- 5 ô radio đặt theo thứ tự 5 → 1, CSS đảo lại (row-reverse) để rê chuột vào sao nào thì
                      các sao bên trái nó cùng sáng (dùng bộ chọn "~" của CSS, không cần JS) --}}
@@ -47,14 +48,14 @@
                     @enderror
                 </fieldset>
 
-                <x-input name="comment" type="textarea" label="Nhận xét" :value="$userReview?->comment" rows="4" maxlength="1000" placeholder="Chất liệu, form dáng, màu sắc có đúng như bạn mong đợi không?" />
+                <x-input name="comment" type="textarea" label="Nhận xét" :value="$userReview->comment ?? null" rows="4" maxlength="1000" placeholder="Chất liệu, form dáng, màu sắc có đúng như bạn mong đợi không?" />
 
-                <button type="submit" class="btn-bloom">{{ $userReview ? 'Cập nhật đánh giá' : 'Gửi đánh giá' }}</button>
+                <button type="submit" id="reviewSubmitButton" class="btn-bloom">{{ $userReview ? 'Cập nhật đánh giá' : 'Gửi đánh giá' }}</button>
             </form>
         @else
             <p class="review-form-box__note">
                 <i class="bi bi-info-circle" aria-hidden="true"></i>
-                {{ $reviewPermission?->message() ?? 'Chỉ khách đã nhận hàng thành công mới đánh giá được sản phẩm này.' }}
+                Chỉ khách đã nhận hàng thành công mới đánh giá được sản phẩm này.
             </p>
         @endif
     @endguest

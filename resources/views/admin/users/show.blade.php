@@ -30,7 +30,7 @@
                                 <tr>
                                     <td><a href="{{ route('admin.orders.show', $order) }}" class="admin-code">{{ $order->code }}</a></td>
                                     <td>{{ $order->created_at->format('H:i d/m/Y') }}</td>
-                                    <td class="text-center">{{ $order->items_count }}</td>
+                                    <td class="text-center">{{ $order->items->count() }}</td>
                                     <td class="text-end">{{ format_vnd($order->total) }}</td>
                                     <td><x-status-badge :status="$order->status" /></td>
                                 </tr>
@@ -72,10 +72,10 @@
                 <p class="stat-card__value">{{ format_vnd($totalSpent) }}</p>
                 <p class="admin-muted">Tổng chi tiêu (chỉ tính đơn hoàn thành)</p>
                 <ul class="admin-status-counts">
-                    @foreach (\App\Enums\OrderStatus::cases() as $status)
+                    @foreach (array_keys(\App\Models\Order::STATUSES) as $status)
                         <li>
                             <x-status-badge :status="$status" />
-                            <strong>{{ $countsByStatus[$status->value] ?? 0 }}</strong>
+                            <strong>{{ $countsByStatus[$status] ?? 0 }}</strong>
                         </li>
                     @endforeach
                 </ul>

@@ -45,8 +45,8 @@
             </div>
             <div>
                 <h2>Thanh toán</h2>
-                <p>{{ $order->payment_method->label() }}<br>{{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}</p>
-                <p>Trạng thái đơn: {{ $order->status->label() }}</p>
+                <p>{{ $order->paymentLabel() }}<br>{{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}</p>
+                <p>Trạng thái đơn: {{ $order->statusLabel() }}</p>
             </div>
         </section>
 
@@ -69,7 +69,7 @@
                         <td>{{ $item->color }} · {{ $item->size }}</td>
                         <td class="text-end">{{ format_vnd($item->price) }}</td>
                         <td class="text-center">{{ $item->quantity }}</td>
-                        <td class="text-end">{{ format_vnd($item->line_total) }}</td>
+                        <td class="text-end">{{ format_vnd($item->lineTotal()) }}</td>
                     </tr>
                 @endforeach
             </tbody>

@@ -2,34 +2,22 @@
 
 namespace App\Models;
 
-use App\Enums\OrderStatus;
-use App\Models\Concerns\HasSlug;
 use Database\Factories\ProductFactory;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Collection;
 
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory, HasSlug;
+    use HasFactory;
 
     /**
      * Sản phẩm tạo trong số ngày này được gắn nhãn "NEW".
      */
     public const NEW_ARRIVAL_DAYS = 30;
-
-    /**
-     * Giá khách thực trả viết bằng SQL (giá sale nếu đang giảm, ngược lại giá gốc),
-     * dùng để lọc và sắp xếp theo giá ngay trong CSDL. · [TV2]
-     */
-    public const FINAL_PRICE_SQL = 'CASE WHEN products.sale_price IS NOT NULL AND products.sale_price < products.price THEN products.sale_price ELSE products.price END';
 
     /**
      * @var list<string>
@@ -66,14 +54,21 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /**
+     * Ảnh theo thứ tự hiển thị; ảnh đứng đầu là ảnh đại diện.
+     */
     public function images(): HasMany
     {
-        return $this->hasMany(ProductImage::class)->orderBy('sort_order');
+        return $this->hasMany(ProductImage::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    /**
+     * Biến thể sắp theo size rồi tới màu. Cột size kiểu ENUM('S', 'M', 'L', 'XL', 'Free') nên MySQL sắp
+     * theo đúng thứ tự khai báo S, M, L, XL, Free chứ không sắp theo chữ cái.
+     */
     public function variants(): HasMany
     {
-        return $this->hasMany(ProductVariant::class);
+        return $this->hasMany(ProductVariant::class)->orderBy('size')->orderBy('color');
     }
 
     public function reviews(): HasMany
@@ -82,7 +77,7 @@ class Product extends Model
     }
 
     /**
-     * Chỉ các đánh giá đang hiển thị (admin chưa ẩn), dùng ở trang chi tiết và khi tính điểm trung bình.
+     * Chỉ các đánh giá đang hiển thị (admin chưa ẩn), dùng ở trang chi tiết.
      */
     public function visibleReviews(): HasMany
     {
@@ -90,92 +85,27 @@ class Product extends Model
     }
 
     /**
-     * Những khách đã "thả tim" sản phẩm này (chiều ngược lại của User::wishlistProducts).
+     * Lấy các sản phẩm đang bán theo đúng thứ tự của mảng id, dùng cho "Bán chạy nhất" và "Bạn đã xem gần đây".
+     * whereIn trả về theo thứ tự trong bảng nên phải xếp lại bằng vòng lặp theo mảng id.
      */
-    public function wishlistedBy(): BelongsToMany
+    public static function findInOrder(array $ids): Collection
     {
-        return $this->belongsToMany(User::class, 'wishlists')->withPivot('created_at');
-    }
+        // keyBy('id'): kết quả có khóa là id, tra $products[$id] không cần vòng lặp lồng nhau
+        $products = self::where('is_active', true)
+            ->whereIn('id', $ids)
+            ->with('variants')
+            ->get()
+            ->keyBy('id');
 
-    /**
-     * Các dòng đơn hàng của sản phẩm, đi "xuyên" qua bảng trung gian product_variants:
-     * products 1-n product_variants 1-n order_items. Dùng để tính sản phẩm bán chạy.
-     */
-    public function orderItems(): HasManyThrough
-    {
-        return $this->hasManyThrough(OrderItem::class, ProductVariant::class);
-    }
+        $result = [];
 
-    /**
-     * Sản phẩm đang bán (admin chưa ẩn): Product::active()->get().
-     */
-    public function scopeActive(Builder $query): void
-    {
-        $query->where('is_active', true);
-    }
+        foreach ($ids as $id) {
+            if (isset($products[$id])) {
+                $result[] = $products[$id];
+            }
+        }
 
-    public function scopeFeatured(Builder $query): void
-    {
-        $query->where('is_featured', true);
-    }
-
-    public function scopeOnSale(Builder $query): void
-    {
-        $query->whereNotNull('sale_price')->whereColumn('sale_price', '<', 'price');
-    }
-
-    /**
-     * Lọc theo danh mục, gồm cả sản phẩm của danh mục con
-     * (chọn "Áo" thì thấy cả "Áo sơ mi", "Áo thun"...).
-     */
-    public function scopeInCategory(Builder $query, Category $category): void
-    {
-        $query->whereIn('category_id', $category->selfAndChildrenIds());
-    }
-
-    /**
-     * Thêm cột sold_quantity = tổng số lượng đã bán trong các đơn HOÀN THÀNH, dùng cho "Bán chạy nhất". · [TV2]
-     *
-     * SQL tương đương (subquery tương quan, chạy cho từng dòng products):
-     *   (SELECT COALESCE(SUM(order_items.quantity), 0) FROM order_items
-     *      JOIN product_variants ON product_variants.id = order_items.product_variant_id
-     *      JOIN orders ON orders.id = order_items.order_id
-     *    WHERE product_variants.product_id = products.id AND orders.status = 'completed') AS sold_quantity
-     */
-    public function scopeWithSoldQuantity(Builder $query): void
-    {
-        $query->addSelect(['sold_quantity' => OrderItem::query()
-            ->selectRaw('COALESCE(SUM(order_items.quantity), 0)')
-            ->join('product_variants', 'product_variants.id', '=', 'order_items.product_variant_id')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->whereColumn('product_variants.product_id', 'products.id')
-            ->where('orders.status', OrderStatus::Completed),
-        ]);
-    }
-
-    /**
-     * Màu mặc định = màu của biến thể còn hàng đầu tiên. Nút "thêm nhanh theo size" trên thẻ sản phẩm
-     * thêm đúng biến thể (màu mặc định, size được bấm). Cần nạp sẵn quan hệ variants.
-     */
-    public function defaultColor(): ?string
-    {
-        return $this->variants->first(fn (ProductVariant $variant): bool => $variant->stock > 0)?->color
-            ?? $this->variants->first()?->color;
-    }
-
-    /**
-     * Mỗi size một biến thể của màu mặc định, xếp theo thứ tự S → M → L → XL → Free.
-     *
-     * @return Collection<int, ProductVariant>
-     */
-    public function quickAddVariants(): Collection
-    {
-        $color = $this->defaultColor();
-
-        return $this->variants
-            ->where('color', $color)
-            ->sortBy(fn (ProductVariant $variant): int|false => array_search($variant->size, ProductVariant::SIZES, true))
-            ->values();
+        return collect($result);
     }
 
     /**
@@ -183,37 +113,56 @@ class Product extends Model
      */
     public function isInStock(): bool
     {
-        return $this->variants->contains(fn (ProductVariant $variant): bool => $variant->stock > 0);
+        foreach ($this->variants as $variant) {
+            if ($variant->stock > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * Giá khách thực trả: giá sale nếu đang giảm, ngược lại là giá gốc. Gọi: $product->final_price.
+     * Đang giảm giá khi có giá sale và giá sale thấp hơn giá gốc.
      */
-    protected function finalPrice(): Attribute
+    public function isOnSale(): bool
     {
-        return Attribute::get(fn (): int => $this->is_on_sale ? $this->sale_price : $this->price);
+        return $this->sale_price !== null && $this->sale_price < $this->price;
     }
 
-    protected function isOnSale(): Attribute
+    /**
+     * Giá khách thực trả: giá sale nếu đang giảm, ngược lại là giá gốc. Gọi: $product->finalPrice().
+     */
+    public function finalPrice(): int
     {
-        return Attribute::get(fn (): bool => $this->sale_price !== null && $this->sale_price < $this->price);
+        if ($this->isOnSale()) {
+            return $this->sale_price;
+        }
+
+        return $this->price;
     }
 
-    protected function discountPercent(): Attribute
+    /**
+     * Phần trăm giảm, VD giá 500.000₫ còn 400.000₫ thì trả về 20.
+     */
+    public function discountPercent(): int
     {
-        return Attribute::get(fn (): int => discount_percent($this->price, $this->sale_price));
+        return discount_percent($this->price, $this->sale_price);
     }
 
-    protected function isNew(): Attribute
+    /**
+     * Hàng mới: tạo trong NEW_ARRIVAL_DAYS ngày gần đây.
+     */
+    public function isNew(): bool
     {
-        return Attribute::get(
-            fn (): bool => $this->created_at !== null
-                && $this->created_at->gte(now()->subDays(self::NEW_ARRIVAL_DAYS))
-        );
+        return $this->created_at !== null && $this->created_at->gte(now()->subDays(self::NEW_ARRIVAL_DAYS));
     }
 
-    protected function thumbnailUrl(): Attribute
+    /**
+     * Đường dẫn đầy đủ của ảnh đại diện, chưa có ảnh thì dùng ảnh mặc định.
+     */
+    public function thumbnailUrl(): string
     {
-        return Attribute::get(fn (): string => image_url($this->thumbnail));
+        return image_url($this->thumbnail);
     }
 }

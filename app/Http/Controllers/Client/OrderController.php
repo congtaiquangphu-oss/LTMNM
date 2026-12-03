@@ -2,44 +2,48 @@
 
 namespace App\Http\Controllers\Client;
 
-use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\CancelOrderRequest;
 use App\Models\Order;
-use App\Models\OrderItem;
+use App\Models\Review;
 use App\Services\OrderService;
-use App\Services\VietQrService;
+use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
  * Đơn hàng của tôi: lịch sử (lọc theo trạng thái), chi tiết + timeline, tự hủy đơn. · [TV3]
- * Quyền xem và hủy (đúng chủ đơn, đơn còn "Chờ xác nhận") do OrderPolicy kiểm tra ở route.
+ * Quyền xem và hủy (đúng chủ đơn, đơn còn "Chờ xác nhận") kiểm tra bằng OrderPolicy ở đầu mỗi hàm.
  */
 class OrderController extends Controller
 {
     public function index(Request $request): View
     {
         $user = $request->user();
-        // Giá trị lạ (?status=abc) thì tryFrom trả về null, coi như xem tất cả thay vì báo lỗi
-        $status = OrderStatus::tryFrom((string) $request->query('status'));
 
-        $orders = $user->orders()
-            ->with('items')
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->latest()
-            ->latest('id')
-            ->paginate(8)
-            ->withQueryString();
+        // Tab đang chọn: giá trị lạ (?status=abc) không có trong Order::STATUSES thì coi như xem tất cả
+        $status = $request->query('status');
 
-        // Số đơn theo từng trạng thái cho các tab lọc: 1 truy vấn GROUP BY thay vì 5 truy vấn COUNT
-        $counts = $user->orders()
-            ->toBase()
-            ->selectRaw('status, COUNT(*) AS orders_count')
+        if (! is_string($status) || ! isset(Order::STATUSES[$status])) {
+            $status = null;
+        }
+
+        $query = Order::where('user_id', $user->id)->with('items');
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        $orders = $query->latest()->orderByDesc('id')->paginate(8)->withQueryString();
+
+        // Số đơn theo từng trạng thái cho các tab: SELECT status, COUNT(*) ... GROUP BY status (như Lab 5)
+        $counts = DB::table('orders')
+            ->where('user_id', $user->id)
+            ->select('status', DB::raw('COUNT(*) AS total'))
             ->groupBy('status')
-            ->pluck('orders_count', 'status')
-            ->map(fn ($count): int => (int) $count);
+            ->pluck('total', 'status');
 
         return view('client.account.orders.index', [
             'orders' => $orders,
@@ -48,21 +52,27 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Request $request, Order $order, VietQrService $vietQr): View
+    public function show(Request $request, Order $order): View
     {
+        // Chỉ chủ đơn được xem: đổi mã đơn trên URL thành đơn của người khác thì nhận lỗi 403
+        abort_unless($request->user()->can('view', $order), 403);
+
         // variant có thể null nếu biến thể đã bị xóa; khi đó dòng hàng hiển thị bằng dữ liệu snapshot
         $order->load(['items.variant.product', 'coupon']);
 
         // Đơn hoàn thành: sản phẩm nào khách đã đánh giá thì hiện "Đã đánh giá" thay cho nút "Viết đánh giá"
         $reviewedProductIds = [];
 
-        if ($order->status === OrderStatus::Completed) {
-            $productIds = $order->items
-                ->map(fn (OrderItem $item): ?int => $item->variant?->product_id)
-                ->filter()
-                ->unique();
+        if ($order->status === 'completed') {
+            $productIds = [];
 
-            $reviewedProductIds = $request->user()->reviews()
+            foreach ($order->items as $item) {
+                if ($item->variant !== null) {
+                    $productIds[] = $item->variant->product_id;
+                }
+            }
+
+            $reviewedProductIds = Review::where('user_id', $request->user()->id)
                 ->whereIn('product_id', $productIds)
                 ->pluck('product_id')
                 ->all();
@@ -70,16 +80,21 @@ class OrderController extends Controller
 
         return view('client.account.orders.show', [
             'order' => $order,
-            'qrUrl' => $vietQr->isNeededFor($order) ? $vietQr->imageUrl($order) : null,
-            'bank' => $vietQr->bankInfo(),
             'reviewedProductIds' => $reviewedProductIds,
-            'cancelReasons' => CancelOrderRequest::REASONS,
         ]);
     }
 
     public function cancel(CancelOrderRequest $request, Order $order, OrderService $orders): RedirectResponse
     {
-        $orders->cancel($order, $request->reasonText(), byCustomer: true);
+        // Chỉ chủ đơn hủy được, và chỉ khi đơn còn "Chờ xác nhận"
+        abort_unless($request->user()->can('cancel', $order), 403);
+
+        try {
+            // Tham số thứ 3 là true: khách tự hủy
+            $orders->cancel($order, $request->input('cancelled_reason'), true);
+        } catch (Exception $e) {
+            return back()->withErrors(['cancelled_reason' => $e->getMessage()]);
+        }
 
         return redirect()->route('account.orders.show', $order)
             ->with('success', "Đã hủy đơn {$order->code}. Sản phẩm trong đơn đã được hoàn lại kho.");

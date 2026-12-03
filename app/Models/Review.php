@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Database\Factories\ReviewFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +30,8 @@ class Review extends Model
     protected function casts(): array
     {
         return [
+            // Ép kiểu số để ReviewPolicy so sánh user_id === id người đăng nhập chính xác
+            'user_id' => 'integer',
             'rating' => 'integer',
             'is_visible' => 'boolean',
         ];
@@ -44,10 +45,5 @@ class Review extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
-    }
-
-    public function scopeVisible(Builder $query): void
-    {
-        $query->where('is_visible', true);
     }
 }

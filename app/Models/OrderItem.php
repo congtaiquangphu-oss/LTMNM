@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Database\Factories\OrderItemFactory;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,13 +52,16 @@ class OrderItem extends Model
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
     }
 
-    protected function lineTotal(): Attribute
+    /**
+     * Thành tiền của dòng hàng = đơn giá lúc đặt nhân số lượng.
+     */
+    public function lineTotal(): int
     {
-        return Attribute::get(fn (): int => $this->price * $this->quantity);
+        return $this->price * $this->quantity;
     }
 
-    protected function thumbnailUrl(): Attribute
+    public function thumbnailUrl(): string
     {
-        return Attribute::get(fn (): string => image_url($this->thumbnail));
+        return image_url($this->thumbnail);
     }
 }

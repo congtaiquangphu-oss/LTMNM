@@ -1,15 +1,15 @@
 {{--
-    Timeline trạng thái đơn: Chờ xác nhận → Đã xác nhận → Đang giao → Hoàn thành · [TV3]
-    Các bước lấy từ OrderStatus::flow() nên thêm trạng thái mới chỉ cần sửa enum.
+    Timeline trạng thái đơn: Chờ xác nhận, Đã xác nhận, Đang giao, Hoàn thành · [TV3]
+    Các bước lấy từ mảng Order::FLOW, nhãn và icon lấy từ Order::STATUSES.
     CSDL không lưu lịch sử từng lần đổi trạng thái (đề không có bảng này), nên chỉ hiện giờ đặt hàng
     và giờ cập nhật gần nhất ở bước hiện tại.
 --}}
 @php
-    $flow = \App\Enums\OrderStatus::flow();
+    $flow = \App\Models\Order::FLOW;
     $currentIndex = array_search($order->status, $flow, true);
 @endphp
 
-@if ($order->status === \App\Enums\OrderStatus::Cancelled)
+@if ($order->status === 'cancelled')
     <div class="order-cancelled">
         <i class="bi bi-x-circle" aria-hidden="true"></i>
         <div>
@@ -20,12 +20,12 @@
         </div>
     </div>
 @else
-    {{-- --progress: tỉ lệ đoạn đường đã đi, vẽ bằng transform: scaleX (chỉ animate transform) --}}
+    {{-- --progress: tỉ lệ đoạn đường đã đi, CSS vẽ thanh tiến trình bằng transform: scaleX --}}
     <ol class="order-timeline" style="--progress: {{ $currentIndex / (count($flow) - 1) }}" aria-label="Tiến trình đơn hàng">
         @foreach ($flow as $index => $step)
             <li @class(['order-timeline__step', 'is-done' => $index < $currentIndex, 'is-current' => $index === $currentIndex]) @if ($index === $currentIndex) aria-current="step" @endif>
-                <span class="order-timeline__icon" aria-hidden="true"><i class="bi {{ $step->icon() }}"></i></span>
-                <span class="order-timeline__label">{{ $step->label() }}</span>
+                <span class="order-timeline__icon" aria-hidden="true"><i class="bi {{ \App\Models\Order::STATUSES[$step]['icon'] }}"></i></span>
+                <span class="order-timeline__label">{{ \App\Models\Order::STATUSES[$step]['label'] }}</span>
                 @if ($index === 0)
                     <time class="order-timeline__time" datetime="{{ $order->created_at->toIso8601String() }}">{{ $order->created_at->format('H:i d/m') }}</time>
                 @elseif ($index === $currentIndex)

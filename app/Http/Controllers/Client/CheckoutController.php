@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers\Client;
 
-use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\CheckoutRequest;
 use App\Models\Order;
 use App\Services\CartService;
 use App\Services\OrderService;
-use App\Services\VietQrService;
+use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,30 +29,30 @@ class CheckoutController extends Controller
         return view('client.checkout.index', [
             'cart' => $summary,
             'user' => $request->user(),
-            'paymentMethods' => PaymentMethod::cases(),
+            'paymentMethods' => Order::PAYMENT_METHODS,
         ]);
     }
 
     public function store(CheckoutRequest $request, OrderService $orders): RedirectResponse
     {
-        // Lỗi hết hàng, mã hết lượt... là ValidationException: Laravel tự quay lại trang thanh toán kèm thông báo
-        $order = $orders->place($request->user(), $request->validated());
+        try {
+            $order = $orders->place($request->user(), $request->validated());
+        } catch (Exception $e) {
+            // Hết hàng, mã hết lượt... ngay lúc đặt: quay lại trang thanh toán, giữ nguyên thông tin khách đã nhập
+            return back()->withErrors(['cart' => $e->getMessage()])->withInput();
+        }
 
         return redirect()->route('checkout.success', $order)
             ->with('success', "Đặt hàng thành công! Bloomie đã nhận đơn {$order->code}.");
     }
 
-    /**
-     * Quyền xem (đúng chủ đơn) do OrderPolicy::view kiểm tra ở route: ->can('view', 'order').
-     */
-    public function success(Order $order, VietQrService $vietQr): View
+    public function success(Request $request, Order $order): View
     {
+        // Chỉ chủ đơn được xem: OrderPolicy::view trả về false thì báo lỗi 403
+        abort_unless($request->user()->can('view', $order), 403);
+
         $order->load(['items', 'coupon']);
 
-        return view('client.checkout.success', [
-            'order' => $order,
-            'qrUrl' => $vietQr->isNeededFor($order) ? $vietQr->imageUrl($order) : null,
-            'bank' => $vietQr->bankInfo(),
-        ]);
+        return view('client.checkout.success', ['order' => $order]);
     }
 }

@@ -1,10 +1,13 @@
 {{--
     Form mã giảm giá, dùng chung cho trang tạo và sửa · [TV4]
-    Ô ngày chỉ chọn ngày: ngày bắt đầu tính từ 00:00, ngày hết hạn tính tới hết 23:59:59 (xem CouponRequest::couponData()).
+    Ô ngày chỉ chọn ngày: ngày bắt đầu tính từ 00:00, ngày hết hạn tính tới hết 23:59:59 (xem CouponController::couponData()).
 --}}
 @php
     $isEditing = $coupon->exists;
-    $selectedType = old('type', $coupon->type?->value ?? \App\Enums\CouponType::Percent->value);
+    $selectedType = old('type', $coupon->type ?? 'percent');
+    // Giá trị cho ô chọn ngày, dạng 2026-10-16; mã chưa có ngày thì để trống
+    $startsAt = $coupon->starts_at ? $coupon->starts_at->format('Y-m-d') : null;
+    $expiresAt = $coupon->expires_at ? $coupon->expires_at->format('Y-m-d') : null;
 @endphp
 
 <form method="POST" action="{{ $isEditing ? route('admin.coupons.update', $coupon) : route('admin.coupons.store') }}" class="admin-form" novalidate>
@@ -22,9 +25,10 @@
 
                 <div class="field">
                     <label for="field-type" class="form-label">Loại giảm <span class="field__required" aria-hidden="true">*</span></label>
-                    <select id="field-type" name="type" @class(['form-select', 'is-invalid' => $errors->has('type')]) data-coupon-type>
-                        @foreach (\App\Enums\CouponType::cases() as $type)
-                            <option value="{{ $type->value }}" @selected($selectedType === $type->value)>{{ $type->label() }}</option>
+                    {{-- Chọn loại số tiền thì ẩn ô "Giảm tối đa" vì ô đó chỉ dùng cho loại phần trăm --}}
+                    <select id="field-type" name="type" @class(['form-select', 'is-invalid' => $errors->has('type')]) onchange="document.getElementById('maxDiscountField').hidden = this.value !== 'percent'">
+                        @foreach (\App\Models\Coupon::TYPES as $type => $typeLabel)
+                            <option value="{{ $type }}" @selected($selectedType === $type)>{{ $typeLabel }}</option>
                         @endforeach
                     </select>
                     @error('type')
@@ -32,14 +36,14 @@
                     @enderror
                 </div>
 
-                <x-input name="value" label="Mức giảm" :value="$coupon->value" required inputmode="numeric" help="Loại phần trăm: nhập 10 là giảm 10%. Loại số tiền: nhập 50.000." />
-                <div data-percent-only @if ($selectedType !== \App\Enums\CouponType::Percent->value) hidden @endif>
-                    <x-input name="max_discount" label="Giảm tối đa (₫)" :value="$coupon->max_discount" inputmode="numeric" help="Chỉ dùng cho loại phần trăm. Để trống là không giới hạn." />
+                <x-input name="value" type="number" label="Mức giảm" :value="$coupon->value" required min="1" help="Loại phần trăm: nhập 10 là giảm 10%. Loại số tiền: nhập 50000." />
+                <div id="maxDiscountField" @if ($selectedType !== 'percent') hidden @endif>
+                    <x-input name="max_discount" type="number" label="Giảm tối đa (₫)" :value="$coupon->max_discount" min="1000" help="Để trống là không giới hạn." />
                 </div>
-                <x-input name="min_order" label="Đơn tối thiểu (₫)" :value="$coupon->min_order ?? 0" required inputmode="numeric" />
-                <x-input name="max_uses" label="Số lượt dùng tối đa" :value="$coupon->max_uses" inputmode="numeric" :help="$isEditing ? 'Đã dùng '.$coupon->used_count.' lượt. Để trống là không giới hạn.' : 'Để trống là không giới hạn.'" />
-                <x-input name="starts_at" type="date" label="Ngày bắt đầu" :value="$coupon->starts_at?->format('Y-m-d')" />
-                <x-input name="expires_at" type="date" label="Ngày hết hạn" :value="$coupon->expires_at?->format('Y-m-d')" help="Mã dùng được hết ngày này." />
+                <x-input name="min_order" type="number" label="Đơn tối thiểu (₫)" :value="$coupon->min_order ?? 0" required min="0" />
+                <x-input name="max_uses" type="number" label="Số lượt dùng tối đa" :value="$coupon->max_uses" min="1" :help="$isEditing ? 'Đã dùng '.$coupon->used_count.' lượt. Để trống là không giới hạn.' : 'Để trống là không giới hạn.'" />
+                <x-input name="starts_at" type="date" label="Ngày bắt đầu" :value="$startsAt" />
+                <x-input name="expires_at" type="date" label="Ngày hết hạn" :value="$expiresAt" help="Mã dùng được hết ngày này." />
             </div>
         </section>
     </div>

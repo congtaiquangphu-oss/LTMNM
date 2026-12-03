@@ -11,8 +11,6 @@ class ReviewSeeder extends Seeder
 {
     /**
      * Nhận xét mẫu theo số sao.
-     *
-     * @var array<int, list<string>>
      */
     private const COMMENTS = [
         5 => [
@@ -36,71 +34,75 @@ class ReviewSeeder extends Seeder
     ];
 
     /**
-     * Bình luận spam, được tạo ở trạng thái ẩn để demo chức năng ẩn/hiện đánh giá của admin.
+     * Số sao ngẫu nhiên lấy từ mảng này nên 5 sao xuất hiện nhiều nhất.
+     */
+    private const RATINGS = [5, 5, 5, 4, 4, 3];
+
+    /**
+     * Bình luận spam, được tạo ở trạng thái ẩn để demo chức năng ẩn, hiện đánh giá của quản trị viên.
      */
     private const SPAM_COMMENTS = [
         'Inbox mình để nhận mã giảm 90% nha, link ở trang cá nhân!!!',
         'Chuyên sỉ quần áo giá xưởng, liên hệ Zalo để lấy bảng giá.',
     ];
 
-    /**
-     * Đánh giá thứ 3 và thứ 11 là spam: cố định để lần seed nào cũng có dữ liệu demo.
-     */
-    private const SPAM_POSITIONS = [3, 11];
-
     public function run(): void
     {
-        $demoCustomer = User::where('email', 'khach@bloomie.test')->firstOrFail();
+        $demoCustomer = User::where('email', 'khach@bloomie.test')->first();
+
+        // Chừa đơn hoàn thành mới nhất của khách demo: lúc demo vẫn còn sản phẩm để viết đánh giá
+        $reservedOrderId = Order::where('user_id', $demoCustomer->id)
+            ->where('status', 'completed')
+            ->orderByDesc('created_at')
+            ->value('id');
 
         // Quy tắc nghiệp vụ: chỉ khách có đơn HOÀN THÀNH chứa sản phẩm mới được đánh giá sản phẩm đó
-        $completedOrders = Order::completed()->with('items.variant')->oldest()->get();
+        $query = Order::where('status', 'completed')->with('items.variant')->orderBy('created_at');
 
-        // Chừa lại đơn hoàn thành mới nhất của khách demo: lúc demo vẫn còn sản phẩm để viết đánh giá
-        $reservedOrderId = $completedOrders->where('user_id', $demoCustomer->id)->last()?->id;
+        if ($reservedOrderId !== null) {
+            $query->where('id', '!=', $reservedOrderId);
+        }
 
+        $completedOrders = $query->get();
         $reviewedPairs = [];
         $reviewCount = 0;
 
         foreach ($completedOrders as $order) {
-            if ($order->id === $reservedOrderId) {
-                continue;
-            }
-
             foreach ($order->items as $item) {
-                $productId = $item->variant?->product_id;
+                $productId = $item->variant->product_id;
                 $pairKey = $order->user_id.'-'.$productId;
 
-                // Mỗi khách chỉ 1 đánh giá cho 1 sản phẩm (khớp ràng buộc unique của bảng reviews);
+                // Mỗi khách chỉ đánh giá 1 lần cho 1 sản phẩm (bảng reviews có ràng buộc unique);
                 // khoảng 60% khách viết đánh giá sau khi nhận hàng
-                if ($productId === null || isset($reviewedPairs[$pairKey]) || ! fake()->boolean(60)) {
+                if (isset($reviewedPairs[$pairKey]) || rand(1, 100) > 60) {
                     continue;
                 }
 
                 $reviewedPairs[$pairKey] = true;
                 $reviewCount++;
 
-                $isSpam = in_array($reviewCount, self::SPAM_POSITIONS, true);
-                $rating = $isSpam ? 5 : fake()->randomElement([5, 5, 5, 4, 4, 3]);
-                $reviewedAt = $order->updated_at->copy()->addDays(fake()->numberBetween(1, 6));
+                // Đánh giá thứ 3 và thứ 11 là bình luận spam
+                $isSpam = $reviewCount === 3 || $reviewCount === 11;
 
-                if ($reviewedAt->isFuture()) {
-                    $reviewedAt = now();
+                if ($isSpam) {
+                    $rating = 5;
+                    $comment = self::SPAM_COMMENTS[array_rand(self::SPAM_COMMENTS)];
+                } else {
+                    $rating = self::RATINGS[array_rand(self::RATINGS)];
+                    $comment = self::COMMENTS[$rating][array_rand(self::COMMENTS[$rating])];
                 }
 
-                Review::factory()->create([
+                $review = new Review([
                     'user_id' => $order->user_id,
                     'product_id' => $productId,
                     'rating' => $rating,
-                    'comment' => $isSpam
-                        ? fake()->randomElement(self::SPAM_COMMENTS)
-                        : fake()->randomElement(self::COMMENTS[$rating]),
-                    'is_visible' => ! $isSpam,
-                    'created_at' => $reviewedAt,
-                    'updated_at' => $reviewedAt,
+                    'comment' => $comment,
                 ]);
+
+                // is_visible không nằm trong $fillable nên gán trực tiếp
+                $review->is_visible = ! $isSpam;
+                $review->save();
             }
         }
-
-        $this->command?->info("Đã tạo {$reviewCount} đánh giá, trong đó ".count(self::SPAM_POSITIONS).' đánh giá spam đang bị ẩn.');
     }
 }

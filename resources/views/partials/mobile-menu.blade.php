@@ -1,15 +1,14 @@
 {{--
     Menu trên điện thoại: offcanvas của Bootstrap trượt từ trái, danh mục dạng xếp gọn (collapse). · [TV2]
-    data-lenis-prevent: cho phép cuộn bên trong menu khi đang bật cuộn mượt Lenis.
 --}}
-<div class="offcanvas offcanvas-start mobile-menu" tabindex="-1" id="mobileMenu" aria-labelledby="mobileMenuLabel" data-lenis-prevent>
+<div class="offcanvas offcanvas-start mobile-menu" tabindex="-1" id="mobileMenu" aria-labelledby="mobileMenuLabel">
     <div class="offcanvas-header">
         <a href="{{ route('home') }}" class="site-logo" id="mobileMenuLabel">Bloomie</a>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
     </div>
 
     <div class="offcanvas-body">
-        <form action="{{ route('products.index') }}" method="GET" class="mobile-menu__search" role="search">
+        <form action="{{ route('products.index') }}" method="GET" class="search-form" role="search">
             <label for="mobileSearch" class="visually-hidden">Tìm sản phẩm</label>
             <input id="mobileSearch" type="search" name="q" class="form-control" placeholder="Tìm áo, váy, quần...">
             <button type="submit" class="icon-btn" aria-label="Tìm kiếm"><i class="bi bi-search" aria-hidden="true"></i></button>

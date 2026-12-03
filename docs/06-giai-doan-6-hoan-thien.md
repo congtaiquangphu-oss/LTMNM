@@ -1,5 +1,10 @@
 # Giai đoạn 6 – Hoàn thiện
 
+> **Tài liệu lịch sử.** File này ghi lại cách làm ở giai đoạn trên, trước khi đồ án được đơn giản hóa ở Giai đoạn 8 (16/10/2026).
+> Nhiều kỹ thuật nhắc tới bên dưới đã bỏ hoặc được viết lại ở mức kiến thức đã học (Lab 1 đến Lab 7). Code hiện tại xem
+> [docs/08](08-doc-hieu-tong-quan.md) tới [docs/11](11-doc-hieu-file-giao-dien.md); danh sách thay đổi và lý do xem
+> [docs/12](12-giai-doan-8-don-gian-hoa.md).
+
 > Bổ sung Feature test cho phần GĐ2, GĐ3 trước đây chỉ kiểm bằng script HTTP chạy trên máy, gom 7 test đề bài yêu cầu
 > vào nhóm `de-bai`, thêm test chặn lỗi N+1 query; kiểm chứng cache cấu hình, route, view và chặn rủi ro test xóa nhầm
 > CSDL thật; rà soát 34 trang ở khổ 375px (màn hình cảm ứng) và 1440px, sửa 5 trang bị tràn ngang và mọi vùng bấm dưới 44px;

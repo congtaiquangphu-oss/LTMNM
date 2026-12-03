@@ -6,85 +6,78 @@
 |--------------------------------------------------------------------------
 | Ảnh: đặt file thật vào public/images/... đúng tên dưới đây là trang tự dùng ảnh thật
 | (hàm brand_image), chưa có thì hiện ảnh picsum theo "seed".
-| Lookbook: mỗi chấm hotspot trỏ tới slug sản phẩm; x, y là vị trí theo % chiều ngang, chiều dọc ảnh.
-| Đổi ảnh thật thì chỉnh lại x, y cho chấm nằm đúng món đồ.
+| Lookbook: "products" là danh sách slug các món trong bộ phối đồ, hiện thành link dưới ảnh.
 */
 
 return [
 
     'hero_slides' => [
         [
-            'image' => 'images/hero/hero-1.jpg',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796274299/uploads/brand/gt5eldq0gsrnrx0y73c1.jpg',
             'seed' => 'bloomie-hero-1',
             'caption' => 'Lụa satin · Thu Đông 2026',
         ],
         [
-            'image' => 'images/hero/hero-2.jpg',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796276794/uploads/brand/shdnbqiy1lkwshjkiwfa.jpg',
             'seed' => 'bloomie-hero-2',
-            'caption' => 'Tweed dệt sợi kim tuyến',
+            'caption' => 'Len mỏng cho ngày se lạnh',
         ],
         [
-            'image' => 'images/hero/hero-3.jpg',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796274303/uploads/brand/jbvlakdgn9mrismkjh4c.jpg',
             'seed' => 'bloomie-hero-3',
-            'caption' => 'Len mỏng cho ngày se lạnh',
+            'caption' => 'Áo khoác & Măng tô thanh lịch',
         ],
     ],
 
     'lookbook' => [
         [
             'title' => 'Công sở dịu dàng',
-            'caption' => 'Sơ mi lụa, chân váy bút chì và chiếc túi kẹp nách cho tuần làm việc nhẹ nhàng.',
-            'image' => 'images/lookbook/look-1.jpg',
+            'caption' => 'Sơ mi lụa, chân váy midi và chiếc túi kẹp nách cho tuần làm việc nhẹ nhàng.',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275128/uploads/brand/am5a2gmixokxp5nkchza.jpg',
             'seed' => 'bloomie-look-1',
-            'hotspots' => [
-                ['product' => 'ao-so-mi-lua-co-no', 'x' => 46, 'y' => 30],
-                ['product' => 'chan-vay-but-chi-xe-sau', 'x' => 52, 'y' => 66],
-                ['product' => 'tui-kep-nach-da-mem', 'x' => 74, 'y' => 50],
-            ],
+            'products' => ['ao-so-mi-lua-nessa-mau-kem-da', 'chan-vay-lua-cupro-trang-dang-midi', 'tui-kep-nach-da-den-bong-toi-gian'],
         ],
         [
             'title' => 'Hẹn hò cuối tuần',
-            'caption' => 'Đầm lụa hai dây cùng đôi khuyên ngọc trai, vừa đủ lấp lánh.',
-            'image' => 'images/lookbook/look-2.jpg',
+            'caption' => 'Đầm lụa hai dây cùng túi đeo vai thanh lịch, vừa đủ nổi bật.',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275130/uploads/brand/nzc2kdfpcyruelhaxxhm.jpg',
             'seed' => 'bloomie-look-2',
-            'hotspots' => [
-                ['product' => 'dam-lua-hai-day-dang-suong', 'x' => 50, 'y' => 52],
-                ['product' => 'khuyen-tai-ngoc-trai-giot-nuoc', 'x' => 42, 'y' => 18],
-            ],
+            'products' => ['dam-lua-hai-day-nessa-dang-midi', 'tui-deo-vai-mau-be-dinh-khuy-thanh-lich'],
         ],
         [
             'title' => 'Thu se lạnh',
-            'caption' => 'Măng tô dáng dài khoác ngoài áo len cổ lọ và quần tây ống suông.',
-            'image' => 'images/lookbook/look-3.jpg',
+            'caption' => 'Măng tô dáng dài khoác ngoài áo len cổ lọ và quần tây ống loe.',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275131/uploads/brand/i0myv5fknmgcfyfamqyy.jpg',
             'seed' => 'bloomie-look-3',
-            'hotspots' => [
-                ['product' => 'ao-mang-to-dang-dai-that-dai', 'x' => 34, 'y' => 44],
-                ['product' => 'ao-len-co-lo-dang-om', 'x' => 52, 'y' => 24],
-                ['product' => 'quan-tay-ong-suong-cap-cao', 'x' => 50, 'y' => 76],
-            ],
+            'products' => ['ao-mang-to-dang-dai-do-ruou-vang', 'ao-len-co-lo-dang-rong-mau-xam', 'quan-tay-ong-loe-den-ton-dang'],
         ],
         [
             'title' => 'Dạo phố ngọt ngào',
-            'caption' => 'Đầm voan hoa nhí, kẹp nơ lụa và một buổi chiều không vội vã.',
-            'image' => 'images/lookbook/look-4.jpg',
+            'caption' => 'Đầm cotton dáng xòe, khăn lụa buộc tóc và một buổi chiều không vội vã.',
+            'image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275132/uploads/brand/oxjmlxkt3twyqd1mxx8g.jpg',
             'seed' => 'bloomie-look-4',
-            'hotspots' => [
-                ['product' => 'dam-voan-hoa-nhi-co-v', 'x' => 50, 'y' => 54],
-                ['product' => 'kep-toc-no-lua-ban-lon', 'x' => 56, 'y' => 14],
-            ],
+            'products' => ['dam-cotton-trang-elisa-dang-xoe', 'khan-lua-ramie-buoc-toc-mau-nau-socola'],
         ],
     ],
 
     'instagram' => [
-        ['image' => 'images/instagram/ig-1.jpg', 'seed' => 'bloomie-ig-1', 'handle' => '@lananh.ng'],
-        ['image' => 'images/instagram/ig-2.jpg', 'seed' => 'bloomie-ig-2', 'handle' => '@thutrang.daily'],
-        ['image' => 'images/instagram/ig-3.jpg', 'seed' => 'bloomie-ig-3', 'handle' => '@minhthu.wears'],
-        ['image' => 'images/instagram/ig-4.jpg', 'seed' => 'bloomie-ig-4', 'handle' => '@khanhlinh'],
-        ['image' => 'images/instagram/ig-5.jpg', 'seed' => 'bloomie-ig-5', 'handle' => '@hamy.style'],
-        ['image' => 'images/instagram/ig-6.jpg', 'seed' => 'bloomie-ig-6', 'handle' => '@bloomie.vn'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275134/uploads/brand/aswdxmgwlrwjxqvwkxco.jpg', 'seed' => 'bloomie-ig-1', 'handle' => '@lananh.ng'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275136/uploads/brand/da9xrindrpk4mbanytep.jpg', 'seed' => 'bloomie-ig-2', 'handle' => '@thutrang.daily'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275137/uploads/brand/a9do7tbs4eqomhwisoxv.jpg', 'seed' => 'bloomie-ig-3', 'handle' => '@minhthu.wears'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275140/uploads/brand/evtrvdhkyefzxkjykmcj.jpg', 'seed' => 'bloomie-ig-4', 'handle' => '@khanhlinh'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275141/uploads/brand/x776ienshs4ijdepuk6e.jpg', 'seed' => 'bloomie-ig-5', 'handle' => '@hamy.style'],
+        ['image' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275143/uploads/brand/rp7vuizkcdmaoilhclcv.jpg', 'seed' => 'bloomie-ig-6', 'handle' => '@bloomie.vn'],
     ],
 
-    // Từ khóa gợi ý hiện khi mở ô tìm kiếm mà chưa gõ gì
-    'popular_searches' => ['Đầm lụa', 'Blazer', 'Chân váy xếp ly', 'Cardigan', 'Quần jeans', 'Pijama'],
+    // Ảnh trang đăng nhập, đăng ký, giới thiệu, lỗi (lưu riêng ở uploads/brand, không bị xóa khi xóa sản phẩm)
+    'brand_images' => [
+        'images/auth/login.jpg' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796276791/uploads/brand/c9pcxo8xhaxnfihv3mta.jpg',
+        'images/auth/register.jpg' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796276793/uploads/brand/fbql7yupaybzgx9fmrbo.jpg',
+        'images/about/about-1.jpg' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275148/uploads/brand/b2eqdylhaykjyqakuypj.jpg',
+        'images/errors/error.jpg' => 'https://res.cloudinary.com/d0koaqb7/image/upload/v1796275151/uploads/brand/rzi4af871h0ut3tspqwv.jpg',
+    ],
+
+    // Từ khóa gợi ý hiện trong dropdown tìm kiếm của header
+    'popular_searches' => ['Đầm lụa', 'Cardigan', 'Chân váy midi', 'Giày cao gót', 'Quần jeans', 'Túi xách'],
 
 ];

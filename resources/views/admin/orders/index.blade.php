@@ -7,15 +7,19 @@
 @section('page_title', 'Đơn hàng')
 
 @section('content')
-    @php($tabQuery = \Illuminate\Support\Arr::except($filters, ['status']))
+    @php
+        // Link của các tab giữ nguyên bộ lọc khác (mã đơn, ngày, thanh toán), chỉ đổi trạng thái
+        $tabQuery = $filters;
+        unset($tabQuery['status']);
+    @endphp
 
     <nav class="admin-tabs" aria-label="Lọc theo trạng thái">
         <a href="{{ route('admin.orders.index', $tabQuery) }}" @class(['admin-tabs__link', 'is-active' => ! isset($filters['status'])])>
             Tất cả <span class="admin-tabs__count">{{ $counts->sum() }}</span>
         </a>
-        @foreach (\App\Enums\OrderStatus::cases() as $status)
-            <a href="{{ route('admin.orders.index', [...$tabQuery, 'status' => $status->value]) }}" @class(['admin-tabs__link', 'is-active' => ($filters['status'] ?? null) === $status->value])>
-                {{ $status->label() }} <span class="admin-tabs__count">{{ $counts[$status->value] ?? 0 }}</span>
+        @foreach (\App\Models\Order::STATUSES as $status => $statusInfo)
+            <a href="{{ route('admin.orders.index', array_merge($tabQuery, ['status' => $status])) }}" @class(['admin-tabs__link', 'is-active' => ($filters['status'] ?? null) === $status])>
+                {{ $statusInfo['label'] }} <span class="admin-tabs__count">{{ $counts[$status] ?? 0 }}</span>
             </a>
         @endforeach
     </nav>
@@ -38,10 +42,10 @@
         </div>
         <div class="admin-toolbar__field">
             <label for="filter-payment" class="visually-hidden">Thanh toán</label>
-            <select id="filter-payment" name="payment" class="form-select" data-auto-submit>
+            <select id="filter-payment" name="payment" class="form-select" onchange="this.form.submit()">
                 <option value="">Mọi cách thanh toán</option>
-                @foreach (\App\Enums\PaymentMethod::cases() as $method)
-                    <option value="{{ $method->value }}" @selected(($filters['payment'] ?? '') === $method->value)>{{ $method->shortLabel() }}</option>
+                @foreach (\App\Models\Order::PAYMENT_METHODS as $value => $method)
+                    <option value="{{ $value }}" @selected(($filters['payment'] ?? '') === $value)>{{ $method['short'] }}</option>
                 @endforeach
             </select>
         </div>
@@ -70,7 +74,7 @@
                         <tr>
                             <td>
                                 <a href="{{ route('admin.orders.show', $order) }}" class="admin-code">{{ $order->code }}</a>
-                                <small class="admin-muted d-block">{{ $order->items_count }} sản phẩm</small>
+                                <small class="admin-muted d-block">{{ $order->items->count() }} sản phẩm</small>
                             </td>
                             <td>
                                 {{ $order->receiver_name }}
@@ -79,7 +83,7 @@
                             <td>{{ $order->created_at->format('H:i d/m/Y') }}</td>
                             <td class="text-end"><strong>{{ format_vnd($order->total) }}</strong></td>
                             <td>
-                                {{ $order->payment_method->shortLabel() }}
+                                {{ \App\Models\Order::PAYMENT_METHODS[$order->payment_method]['short'] }}
                                 <span @class(['admin-badge', 'd-block', 'mt-1', 'admin-badge--success' => $order->is_paid, 'admin-badge--muted' => ! $order->is_paid])>
                                     {{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}
                                 </span>

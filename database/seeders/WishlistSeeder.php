@@ -5,24 +5,34 @@ namespace Database\Seeders;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class WishlistSeeder extends Seeder
 {
     public function run(): void
     {
         $productIds = Product::pluck('id')->all();
-        $demoCustomer = User::where('email', 'khach@bloomie.test')->firstOrFail();
+        $customers = User::where('role', 'customer')->get();
 
-        // Khách demo có sẵn 5 sản phẩm yêu thích để trang /yeu-thich không trống khi trình diễn.
-        // attach() chèn dòng vào bảng trung gian wishlists; created_at do CSDL tự điền.
-        $demoCustomer->wishlistProducts()->attach(fake()->randomElements($productIds, 5));
+        foreach ($customers as $customer) {
+            // Khách demo có 5 sản phẩm yêu thích để trang /yeu-thich không trống khi trình diễn,
+            // khách khác có từ 0 đến 4 sản phẩm
+            if ($customer->email === 'khach@bloomie.test') {
+                $count = 5;
+            } else {
+                $count = rand(0, 4);
+            }
 
-        $otherCustomers = User::customers()->whereKeyNot($demoCustomer->id)->get();
+            // Xáo trộn danh sách id rồi lấy $count phần tử đầu, nên một khách không thích trùng sản phẩm
+            shuffle($productIds);
 
-        foreach ($otherCustomers as $customer) {
-            $customer->wishlistProducts()->attach(
-                fake()->randomElements($productIds, fake()->numberBetween(0, 4))
-            );
+            foreach (array_slice($productIds, 0, $count) as $productId) {
+                DB::table('wishlists')->insert([
+                    'user_id' => $customer->id,
+                    'product_id' => $productId,
+                    'created_at' => now(),
+                ]);
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 {{--
     500: lỗi phía server. Chỉ hiện khi APP_DEBUG=false; lúc phát triển (APP_DEBUG=true) Laravel hiện trang
-    báo lỗi chi tiết thay vì trang này. Xem trước bằng /xem-trang-loi/500. · [TV1]
+    báo lỗi chi tiết thay vì trang này. · [TV1]
 --}}
 @extends('errors.layout')
 

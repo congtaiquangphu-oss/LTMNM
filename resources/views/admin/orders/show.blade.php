@@ -1,6 +1,6 @@
 {{--
     Chi tiết đơn phía quản trị · [TV4]
-    Chỉ hiện nút cho các trạng thái kế tiếp HỢP LỆ (OrderStatus::nextStatuses()), nhưng server vẫn kiểm tra lại luồng
+    Chỉ hiện nút cho các trạng thái kế tiếp HỢP LỆ (mảng Order::NEXT_STATUSES), nhưng server vẫn kiểm tra lại luồng
     trong OrderService::changeStatus(), nên sửa HTML để gửi trạng thái sai cũng bị chặn.
     Timeline và bảng tiền dùng lại partial phía khách của TV3 cho thống nhất.
 --}}
@@ -17,9 +17,10 @@
 
 @section('content')
     @php
-        $nextStatuses = collect($order->status->nextStatuses());
-        $canCancel = $nextStatuses->contains(\App\Enums\OrderStatus::Cancelled);
-        $forwardStatuses = $nextStatuses->reject(fn ($status) => $status === \App\Enums\OrderStatus::Cancelled);
+        // Trạng thái được chuyển tới từ trạng thái hiện tại; nút hủy tách riêng vì cần ô nhập lý do
+        $nextStatuses = \App\Models\Order::NEXT_STATUSES[$order->status];
+        $canCancel = in_array('cancelled', $nextStatuses, true);
+        $forwardStatuses = array_diff($nextStatuses, ['cancelled']);
     @endphp
 
     @if ($errors->any())
@@ -46,11 +47,12 @@
                         </thead>
                         <tbody>
                             @foreach ($order->items as $item)
-                                @php($product = $item->variant?->product)
+                                {{-- variant là null nếu biến thể đã bị xóa, khi đó không còn link tới sản phẩm --}}
+                                @php($product = $item->variant ? $item->variant->product : null)
                                 <tr>
                                     <td>
                                         <span class="admin-entity">
-                                            <img src="{{ $item->thumbnail_url }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
+                                            <img src="{{ $item->thumbnailUrl() }}" alt="" class="admin-thumb" width="40" height="53" loading="lazy">
                                             @if ($product)
                                                 <a href="{{ route('admin.products.edit', $product) }}">{{ $item->product_name }}</a>
                                             @else
@@ -61,7 +63,7 @@
                                     <td>{{ $item->color }} · {{ $item->size }}</td>
                                     <td class="text-end">{{ format_vnd($item->price) }}</td>
                                     <td class="text-center">{{ $item->quantity }}</td>
-                                    <td class="text-end">{{ format_vnd($item->line_total) }}</td>
+                                    <td class="text-end">{{ format_vnd($item->lineTotal()) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -97,15 +99,15 @@
 
                 @include('client.account.orders._timeline', ['order' => $order])
 
-                @if ($forwardStatuses->isNotEmpty())
+                @if (count($forwardStatuses) > 0)
                     <div class="status-actions">
                         @foreach ($forwardStatuses as $next)
-                            <form method="POST" action="{{ route('admin.orders.status', $order) }}" data-confirm="Chuyển đơn {{ $order->code }} sang “{{ $next->label() }}”?" data-confirm-title="Đổi trạng thái" data-confirm-button="Chuyển">
+                            <form method="POST" action="{{ route('admin.orders.status', $order) }}" onsubmit="return confirm('Chuyển đơn {{ $order->code }} sang “{{ \App\Models\Order::STATUSES[$next]['label'] }}”?')">
                                 @csrf
                                 @method('PATCH')
-                                <input type="hidden" name="status" value="{{ $next->value }}">
+                                <input type="hidden" name="status" value="{{ $next }}">
                                 <button type="submit" class="btn-bloom btn-bloom--block btn-bloom--sm">
-                                    <i class="bi {{ $next->icon() }}" aria-hidden="true"></i> Chuyển sang “{{ $next->label() }}”
+                                    <i class="bi {{ \App\Models\Order::STATUSES[$next]['icon'] }}" aria-hidden="true"></i> Chuyển sang “{{ \App\Models\Order::STATUSES[$next]['label'] }}”
                                 </button>
                             </form>
                         @endforeach
@@ -115,10 +117,10 @@
                 @endif
 
                 @if ($canCancel)
-                    <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="status-cancel" data-confirm="Hủy đơn {{ $order->code }}? Hàng sẽ được hoàn lại kho." data-confirm-title="Hủy đơn" data-confirm-button="Hủy đơn">
+                    <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="status-cancel" onsubmit="return confirm('Hủy đơn {{ $order->code }}? Hàng sẽ được hoàn lại kho.')">
                         @csrf
                         @method('PATCH')
-                        <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::Cancelled->value }}">
+                        <input type="hidden" name="status" value="cancelled">
                         <x-input name="cancelled_reason" type="textarea" label="Lý do hủy (khách sẽ thấy)" rows="2" maxlength="255" placeholder="VD Hết hàng màu khách chọn, đã gọi báo khách" />
                         <button type="submit" class="btn-bloom btn-bloom--outline btn-bloom--block btn-bloom--sm">Hủy đơn và hoàn kho</button>
                     </form>
@@ -128,20 +130,20 @@
             <section class="admin-card" aria-labelledby="orderPaymentTitle">
                 <h2 class="admin-card__title" id="orderPaymentTitle">Thanh toán</h2>
                 <p class="order-admin__payment">
-                    <i class="bi {{ $order->payment_method->icon() }}" aria-hidden="true"></i>
-                    {{ $order->payment_method->label() }}
+                    <i class="bi {{ \App\Models\Order::PAYMENT_METHODS[$order->payment_method]['icon'] }}" aria-hidden="true"></i>
+                    {{ $order->paymentLabel() }}
                 </p>
                 <span @class(['admin-badge', 'admin-badge--success' => $order->is_paid, 'admin-badge--muted' => ! $order->is_paid])>
                     {{ $order->is_paid ? 'Đã thanh toán' : 'Chưa thanh toán' }}
                 </span>
 
-                @if (! $order->is_paid && $order->status !== \App\Enums\OrderStatus::Cancelled)
-                    <form method="POST" action="{{ route('admin.orders.paid', $order) }}" class="mt-3" data-confirm="Xác nhận đã nhận đủ {{ format_vnd($order->total) }} cho đơn {{ $order->code }}?" data-confirm-title="Xác nhận thanh toán" data-confirm-button="Đã nhận tiền">
+                @if (! $order->is_paid && $order->status !== 'cancelled')
+                    <form method="POST" action="{{ route('admin.orders.paid', $order) }}" class="mt-3" onsubmit="return confirm('Xác nhận đã nhận đủ {{ format_vnd($order->total) }} cho đơn {{ $order->code }}?')">
                         @csrf
                         @method('PATCH')
                         <button type="submit" class="btn-bloom btn-bloom--block btn-bloom--sm">Đánh dấu đã thanh toán</button>
                     </form>
-                    @if ($order->payment_method === \App\Enums\PaymentMethod::BankTransfer)
+                    @if ($order->payment_method === 'bank_transfer')
                         <p class="field__help mt-2">Đối chiếu sao kê ngân hàng: nội dung chuyển khoản phải là <strong>{{ $order->code }}</strong>.</p>
                     @endif
                 @endif

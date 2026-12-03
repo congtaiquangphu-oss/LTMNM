@@ -17,24 +17,21 @@
         @include('client.checkout._steps', ['current' => 2])
 
         <header class="page-header">
-            <h1 class="page-title" data-split="load">Thanh <em>toán</em></h1>
+            <h1 class="page-title">Thanh <em>toán</em></h1>
         </header>
 
-        {{-- Lỗi từ OrderService (hết hàng ngay lúc đặt...) liệt kê đủ mọi dòng có vấn đề để khách sửa một lượt --}}
-        @if ($errors->has('cart'))
+        {{-- Lỗi từ OrderService lúc bấm "Đặt hàng" (VD một món vừa hết hàng): CheckoutController đưa câu lỗi về khóa cart --}}
+        @error('cart')
             <x-alert type="error" class="checkout__alert">
-                <strong>Chưa đặt được hàng:</strong>
-                <ul class="checkout__problems">
-                    @foreach ($errors->get('cart') as $problem)
-                        <li>{{ $problem }}</li>
-                    @endforeach
-                </ul>
+                <strong>Chưa đặt được hàng:</strong> {{ $message }}
                 Bloomie đã cập nhật lại giỏ hàng, bạn xem lại rồi bấm "Đặt hàng" lần nữa nhé.
             </x-alert>
-        @endif
+        @enderror
 
         <div class="checkout__layout">
-            <form id="checkoutForm" method="POST" action="{{ route('checkout.store') }}" class="checkout__form" novalidate>
+            {{-- onsubmit: khóa nút "Đặt hàng" ngay khi gửi form để khách không bấm 2 lần tạo 2 đơn.
+                 Nút nằm ở cột bên phải (ngoài thẻ form) nên phải tìm bằng id --}}
+            <form id="checkoutForm" method="POST" action="{{ route('checkout.store') }}" class="checkout__form" novalidate onsubmit="document.getElementById('placeOrderButton').disabled = true">
                 @csrf
 
                 <div class="bloom-card">
@@ -59,14 +56,15 @@
 
                     <fieldset class="payment-options">
                         <legend class="visually-hidden">Chọn phương thức thanh toán</legend>
-                        @foreach ($paymentMethods as $method)
+                        {{-- $paymentMethods là mảng Order::PAYMENT_METHODS: khóa 'cod' hoặc 'bank_transfer' là giá trị gửi lên --}}
+                        @foreach ($paymentMethods as $value => $method)
                             <label class="payment-option">
-                                <input type="radio" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', 'cod') === $method->value)>
+                                <input type="radio" name="payment_method" value="{{ $value }}" @checked(old('payment_method', 'cod') === $value)>
                                 <span class="payment-option__box">
-                                    <i class="bi {{ $method->icon() }} payment-option__icon" aria-hidden="true"></i>
+                                    <i class="bi {{ $method['icon'] }} payment-option__icon" aria-hidden="true"></i>
                                     <span class="payment-option__text">
-                                        <strong>{{ $method->label() }}</strong>
-                                        <small>{{ $method->description() }}</small>
+                                        <strong>{{ $method['label'] }}</strong>
+                                        <small>{{ $method['description'] }}</small>
                                     </span>
                                 </span>
                             </label>
@@ -79,7 +77,7 @@
             </form>
 
             <aside class="checkout__summary" aria-label="Tóm tắt đơn hàng">
-                <div class="bloom-card" data-cart-content data-cart-view="checkout">
+                <div class="bloom-card">
                     @include('client.cart._content', ['cart' => $cart, 'view' => 'checkout'])
                 </div>
             </aside>

@@ -2,20 +2,17 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\HasSlug;
 use Database\Factories\CategoryFactory;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Category extends Model
 {
     /** @use HasFactory<CategoryFactory> */
-    use HasFactory, HasSlug;
+    use HasFactory;
 
     /**
      * @var list<string>
@@ -57,51 +54,38 @@ class Category extends Model
     }
 
     /**
-     * Sản phẩm của các danh mục CON, đi xuyên qua bảng trung gian categories:
-     * categories (cha) 1-n categories (con) 1-n products. Dùng để đếm sản phẩm của danh mục gốc. · [TV2]
+     * Danh mục gốc kèm danh mục con, dùng cho menu header, footer, menu điện thoại và cột bộ lọc.
+     * with('children'): chỉ 2 câu truy vấn (1 lấy danh mục gốc, 1 lấy mọi danh mục con) dù có bao nhiêu danh mục.
      */
-    public function childProducts(): HasManyThrough
+    public static function menu(): Collection
     {
-        return $this->hasManyThrough(Product::class, Category::class, 'parent_id', 'category_id');
+        return self::whereNull('parent_id')
+            ->with('children')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
     }
 
     /**
-     * Danh mục gốc (không có cha), dùng cho menu và trang chủ.
-     */
-    public function scopeRoots(Builder $query): void
-    {
-        $query->whereNull('parent_id');
-    }
-
-    public function scopeOrdered(Builder $query): void
-    {
-        $query->orderBy('sort_order')->orderBy('name');
-    }
-
-    public function isRoot(): bool
-    {
-        return $this->parent_id === null;
-    }
-
-    /**
-     * Id của chính danh mục này cộng id các danh mục con trực tiếp.
-     *
-     * Hệ thống chỉ cho 2 cấp (cha > con) nên chỉ cần lấy 1 tầng con.
-     * Nếu sau này cho nhiều cấp hơn thì phải lấy đệ quy.
-     *
-     * @return list<int>
+     * Id của chính danh mục này cộng id các danh mục con, để lọc "Áo" thì thấy cả "Áo sơ mi", "Áo thun".
+     * Hệ thống chỉ có 2 cấp (cha > con) nên chỉ cần lấy 1 tầng con.
      */
     public function selfAndChildrenIds(): array
     {
-        $childIds = $this->relationLoaded('children')
-            ? $this->children->pluck('id')->all()
-            : $this->children()->pluck('id')->all();
+        $ids = [$this->id];
 
-        return [$this->id, ...$childIds];
+        foreach ($this->children as $child) {
+            $ids[] = $child->id;
+        }
+
+        return $ids;
     }
 
-    protected function imageUrl(): Attribute
+    /**
+     * Đường dẫn đầy đủ của ảnh danh mục, chưa có ảnh thì dùng ảnh mặc định.
+     */
+    public function imageUrl(): string
     {
-        return Attribute::get(fn (): string => image_url($this->image));
+        return image_url($this->image);
     }
 }

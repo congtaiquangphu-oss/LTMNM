@@ -5,7 +5,6 @@ use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -34,9 +33,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn (): string => route('home'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // Request gọi bằng fetch (Accept: application/json) nhận lỗi dạng JSON để JS hiện toast,
-        // request thường nhận trang lỗi thiết kế riêng trong resources/views/errors
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
+        // Không cấu hình thêm: request thường nhận trang lỗi thiết kế riêng trong resources/views/errors,
+        // request gửi bằng fetch kèm header Accept: application/json thì Laravel tự trả lỗi dạng JSON
     })->create();

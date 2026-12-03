@@ -1,6 +1,7 @@
 {{--
     Trang đặt hàng thành công /dat-hang-thanh-cong/{mã đơn} · [TV3]
-    Chỉ chủ đơn xem được (OrderPolicy::view ở route). Chọn chuyển khoản thì hiện mã VietQR điền sẵn số tiền và mã đơn.
+    Chỉ chủ đơn xem được (CheckoutController::success kiểm tra bằng OrderPolicy::view).
+    Chọn chuyển khoản thì hiện mã VietQR điền sẵn số tiền và mã đơn.
 --}}
 @extends('layouts.app')
 
@@ -18,14 +19,13 @@
         <header class="order-success__hero">
             <span class="order-success__icon" aria-hidden="true"><i class="bi bi-bag-check"></i></span>
             <p class="eyebrow">Đặt hàng thành công</p>
-            <h1 class="page-title" data-split="load">Cảm ơn <em>bạn</em> đã chọn Bloomie!</h1>
+            <h1 class="page-title">Cảm ơn <em>bạn</em> đã chọn Bloomie!</h1>
             <p class="order-success__lead">
                 Mã đơn hàng của bạn là
                 <strong class="order-code">{{ $order->code }}</strong>
-                <button type="button" class="copy-btn" data-copy="{{ $order->code }}" aria-label="Sao chép mã đơn"><i class="bi bi-copy" aria-hidden="true"></i></button>
             </p>
             <p class="order-success__lead">
-                @if ($qrUrl)
+                @if ($order->needsTransfer())
                     Bạn chuyển khoản theo mã QR bên dưới. Bloomie xác nhận thanh toán xong sẽ đóng gói và giao hàng ngay.
                 @else
                     Bloomie sẽ gọi số {{ $order->phone }} để xác nhận đơn trong vòng 24 giờ. Bạn thanh toán khi nhận hàng nhé.
@@ -33,8 +33,8 @@
             </p>
         </header>
 
-        @if ($qrUrl)
-            @include('client.checkout._vietqr', ['order' => $order, 'qrUrl' => $qrUrl, 'bank' => $bank])
+        @if ($order->needsTransfer())
+            @include('client.checkout._vietqr', ['order' => $order])
         @endif
 
         <div class="order-success__grid">
@@ -63,7 +63,7 @@
                     @endif
                     <div>
                         <dt>Thanh toán</dt>
-                        <dd>{{ $order->payment_method->label() }}</dd>
+                        <dd>{{ $order->paymentLabel() }}</dd>
                     </div>
                 </dl>
 

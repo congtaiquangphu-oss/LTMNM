@@ -6,11 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\ContactRequest;
 use App\Models\Contact;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Arr;
 use Illuminate\View\View;
 
 /**
- * Trang liên hệ: tin nhắn lưu vào bảng contacts, admin xem ở /admin/contacts (GĐ5). · [TV2]
+ * Trang liên hệ: tin nhắn lưu vào bảng contacts, admin xem ở /admin/contacts. · [TV2]
  */
 class ContactController extends Controller
 {
@@ -21,8 +20,7 @@ class ContactController extends Controller
 
     public function store(ContactRequest $request): RedirectResponse
     {
-        // Bỏ ô bẫy "website" (luôn rỗng) trước khi lưu: cột đó không có trong bảng
-        Contact::create(Arr::except($request->validated(), ['website']));
+        Contact::create($request->validated());
 
         return redirect()->route('contact.create')
             ->with('success', 'Cảm ơn bạn! Bloomie sẽ phản hồi trong vòng 24 giờ làm việc.');

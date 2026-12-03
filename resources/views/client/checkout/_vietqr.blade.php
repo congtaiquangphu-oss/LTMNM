@@ -1,12 +1,11 @@
 {{--
     Khối chuyển khoản VietQR, dùng ở trang đặt hàng thành công và trang chi tiết đơn · [TV3]
-    Cần: $order, $qrUrl (VietQrService::imageUrl), $bank (VietQrService::bankInfo).
-    Nút "Sao chép" dùng thuộc tính data-copy, cart.js xử lý.
+    Cần: $order. Link ảnh QR do Order::qrUrl() ghép sẵn; ngân hàng, số tài khoản lấy từ config/shop.php.
 --}}
 <section class="vietqr bloom-card" aria-labelledby="vietqrTitle-{{ $order->id }}">
     <figure class="vietqr__qr">
         {{-- width/height đúng kích thước ảnh thật (540 × 640) để giữ chỗ, ảnh tải xong không làm giật bố cục --}}
-        <img src="{{ $qrUrl }}" alt="Mã VietQR chuyển {{ format_vnd($order->total) }} cho đơn {{ $order->code }}" width="540" height="640" loading="lazy">
+        <img src="{{ $order->qrUrl() }}" alt="Mã VietQR chuyển {{ format_vnd($order->total) }} cho đơn {{ $order->code }}" width="540" height="640" loading="lazy">
     </figure>
 
     <div class="vietqr__info">
@@ -17,18 +16,15 @@
         <dl class="vietqr__details">
             <div>
                 <dt>Ngân hàng</dt>
-                <dd>{{ $bank['id'] }}</dd>
+                <dd>{{ config('shop.bank.id') }}</dd>
             </div>
             <div>
                 <dt>Số tài khoản</dt>
-                <dd>
-                    {{ $bank['account'] }}
-                    <button type="button" class="copy-btn" data-copy="{{ $bank['account'] }}" aria-label="Sao chép số tài khoản"><i class="bi bi-copy" aria-hidden="true"></i></button>
-                </dd>
+                <dd>{{ config('shop.bank.account') }}</dd>
             </div>
             <div>
                 <dt>Chủ tài khoản</dt>
-                <dd>{{ $bank['name'] }}</dd>
+                <dd>{{ config('shop.bank.name') }}</dd>
             </div>
             <div>
                 <dt>Số tiền</dt>
@@ -36,10 +32,7 @@
             </div>
             <div>
                 <dt>Nội dung</dt>
-                <dd>
-                    <strong>{{ $order->code }}</strong>
-                    <button type="button" class="copy-btn" data-copy="{{ $order->code }}" aria-label="Sao chép nội dung chuyển khoản"><i class="bi bi-copy" aria-hidden="true"></i></button>
-                </dd>
+                <dd><strong>{{ $order->code }}</strong></dd>
             </div>
         </dl>
 

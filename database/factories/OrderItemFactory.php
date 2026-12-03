@@ -12,9 +12,6 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class OrderItemFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
@@ -31,19 +28,19 @@ class OrderItemFactory extends Factory
 
     /**
      * Dòng hàng của một biến thể có sẵn: chép tên, size, màu, ảnh, giá hiện tại làm snapshot,
-     * giống hệt cách OrderService lưu khi khách đặt hàng.
+     * giống cách OrderService lưu khi khách đặt hàng.
      */
     public function forVariant(ProductVariant $variant, int $quantity = 1): static
     {
-        $variant->loadMissing('product');
+        $product = $variant->product;
 
-        return $this->state(fn (array $attributes): array => [
+        return $this->state(fn (array $attributes) => [
             'product_variant_id' => $variant->id,
-            'product_name' => $variant->product->name,
+            'product_name' => $product->name,
             'size' => $variant->size,
             'color' => $variant->color,
-            'thumbnail' => $variant->product->thumbnail,
-            'price' => $variant->product->final_price,
+            'thumbnail' => $product->thumbnail,
+            'price' => $product->finalPrice(),
             'quantity' => $quantity,
         ]);
     }

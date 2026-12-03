@@ -1,3 +1,39 @@
+# Quy tắc Giai đoạn 8 của đồ án Bloomie
+
+Mục này ưu tiên hơn hướng dẫn Laravel Boost ở phần dưới. Khi hai bên mâu thuẫn, làm theo mục này.
+
+Từ ngày 16/10/2026, đồ án được đơn giản hóa về mức kiến thức đã học của học phần Lập trình mã nguồn mở: Lab 1 đến Lab 7 và slide chương 2 đến chương 4. Nhóm phải giải thích được từng dòng khi vấn đáp, nên code viết mới hoặc sửa đều theo các quy tắc dưới đây. Các giai đoạn 8.0 đến 8.9 đã bỏ hết kỹ thuật thuộc danh sách "Không dùng" khỏi code; lịch sử và lý do ghi ở `docs/12-giai-doan-8-don-gian-hoa.md`.
+
+## Được dùng
+
+- **PHP:** lớp, interface, abstract, static, namespace; `if`, `switch`, `foreach`; toán tử `??`; hàm mũi tên `fn() =>`; constructor promotion; khai báo kiểu tham số và kiểu trả về.
+- **Route:** route có tên và hàm `route()`, `prefix`, `middleware`, `Route::resource`, `whereNumber`, `where` với regex, route model binding kể cả `{product:slug}` và `{order:code}`.
+- **Kiểm tra dữ liệu gửi lên:** `$request->validate()` hoặc Form Request chỉ gồm `authorize()`, `rules()`, `messages()`. Rule viết dạng chuỗi như `'required|in:cod,bank_transfer'` hoặc `'unique:users,email,'.$id`.
+- **Blade:** `@extends`, `@section`, `@yield`, `@include`, `@push` và `@stack`, component ẩn danh `<x-...>` với `@props`, `@csrf`, `@method`, `@error`, `old()`, `@can`, thông báo flash `session('success')`.
+- **CSDL:** Eloquent `where`, `orderBy`, `with()`, `paginate()`, `appends()` hoặc `withQueryString()`, `create()`, `update()`, `delete()`; quan hệ `hasMany`, `belongsTo`; `DB::table()`, `join`, `groupBy`, `having`, `DB::raw()`, `whereIn`, `pluck`; migration, factory, seeder viết kiểu Lab 6.
+- **Phân quyền:** middleware `auth`, `admin`, `throttle`; Policy trả `true` hoặc `false`, controller gọi `abort_unless(..., 403)`.
+- **Service:** chỉ giữ `CartService` và `OrderService`. Service báo lỗi bằng `throw new Exception('...')`, controller bắt bằng `try/catch` rồi trả `back()->withErrors([...])`.
+- **JavaScript:** `getElementById`, `querySelector`, `addEventListener`, `fetch().then()` với `FormData` hoặc JSON, `createElement`, `textContent`, `setInterval`; thuộc tính `onclick`, `onsubmit="return confirm('...')"`, `onchange="this.form.submit()"`; thẻ `<script>` đặt cuối `<body>`.
+- **Giao diện:** Bootstrap 5 và Bootstrap Icons qua CDN, chỉ dùng class và thuộc tính `data-bs-*` có sẵn; CSS thường trong `public/css`.
+- **Ngoại lệ nhóm đã chọn giữ:** `DB::transaction` kèm `lockForUpdate` khi đặt hàng và hủy đơn; Chart.js ở trang Tổng quan; ảnh QR của VietQR; 8 test PHPUnit của đề bài.
+
+## Không dùng
+
+- **PHP:** `enum`, trait tự viết, `match`, `?->`, `readonly`, tham số đặt tên như `attempts: 3`, PHPDoc array shape.
+- **Eloquent:** accessor `Attribute`, scope `scopeX()`, `when()`, `whereHas`, `orWhereHas`, `withCount`, `withSum`, `hasManyThrough`, `withPivot`, `toggle()`, `orderByPivot`, `toBase()`, `createOrFirst`, `forceCreate`, sự kiện model, `Model::preventLazyLoading`.
+- **Laravel khác:** View Composer, API Resource, `Rule::...`, `Password::min()`, `ValidationException::withMessages()`, `prepareForValidation()`, `after()`, `$errorBag`, `Response::deny()`, `Gate::inspect()`, `->can()` gắn trên route, `RateLimiter` tự viết, khóa session `->block()`, `shouldRenderJsonWhen`, `Storage` cho ảnh tải lên. Ảnh tải lên lưu bằng `$file->move(public_path('uploads/...'), $tenFile)` như bài tải file của Lab 1.
+- **JavaScript:** `async` và `await`, `AbortController`, `history.pushState`, `localStorage`, đối tượng toàn cục `window.Bloomie`, GSAP, Lenis, Swiper, toast, hộp xác nhận tự dựng, hiệu ứng khi cuộn trang.
+- **Công cụ:** không thêm thư viện mới; không dùng npm, Vite, Tailwind, Breeze, Jetstream, Livewire, jQuery.
+
+## Dữ liệu, kiểm thử, trình bày
+
+- `database/bloomie.sql`, tạo ở giai đoạn 8.1, là dữ liệu mẫu chính thức: tạo CSDL `websitethoitrang` với bảng mã `utf8mb4_unicode_ci` rồi Import bằng phpMyAdmin, HeidiSQL hoặc lệnh `mysql`, hoặc tải lên rồi phục hồi ở trang `/admin/sao-luu`. Không đưa lại quy tắc cũ "không gửi file .sql".
+- Migration, factory, seeder vẫn giữ để chạy `php artisan migrate:fresh --seed` theo Lab 6 trên CSDL thử. Không chạy lệnh này vào CSDL nhóm đang dùng khi chưa hỏi.
+- Chỉ giữ 8 test của đề bài, không thêm test khi nhóm chưa yêu cầu.
+- Comment tiếng Việt ở đoạn logic quan trọng, không comment dòng hiển nhiên.
+- Chữ trên giao diện, dữ liệu mẫu, thông báo lỗi là tiếng Việt có dấu. Tiền hiển thị bằng `format_vnd()`, dạng `350.000₫`.
+- Khi liệt kê file đã sửa, ghi thành viên phụ trách: TV1 nền tảng và bảo mật, TV2 giao diện và trải nghiệm khách, TV3 nghiệp vụ mua hàng, TV4 quản trị và thống kê.
+
 <laravel-boost-guidelines>
 === foundation rules ===
 

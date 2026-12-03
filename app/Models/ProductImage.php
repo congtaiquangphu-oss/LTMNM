@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Database\Factories\ProductImageFactory;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -43,8 +42,11 @@ class ProductImage extends Model
         return $this->belongsTo(Product::class);
     }
 
-    protected function url(): Attribute
+    /**
+     * Đường dẫn đầy đủ của ảnh: link http giữ nguyên, file tải lên thì thêm địa chỉ website phía trước.
+     */
+    public function url(): string
     {
-        return Attribute::get(fn (): string => image_url($this->path));
+        return image_url($this->path);
     }
 }
